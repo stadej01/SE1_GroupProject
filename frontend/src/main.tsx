@@ -1,3 +1,6 @@
+import { SearchSidebar } from "./editor/SearchSidebar";
+import { matchLocation, type SearchMatch } from "./editor/search";
+import { mountSearchHighlight } from "./editor/searchHighlight";
 import "vite/modulepreload-polyfill";
 import { createRoot } from "react-dom/client";
 import type { Diagnostic, DialogueGraph as Graph, GraphNode, GraphEdge } from "./graph/contract";
@@ -22,6 +25,7 @@ import { ExportBlockedError, downloadBlob, exportErrorNotice, exportProject } fr
 import { askExportChoice } from "./project/exportDialog";
 import { loadLatest, mountConflictRecovery } from "./project/conflict";
 import "./editor.css";
+import "./editor/search.css";
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -56,6 +60,59 @@ logoutForm?.addEventListener("submit", () => {
   logoutForm.querySelector<HTMLInputElement>('input[name="csrfmiddlewaretoken"]')!.value = getCsrfToken();
 });
 const root = createRoot(element("graph-root"));
+const searchTrigger = element<HTMLButtonElement>("find-dialogue");
+const searchPanel = element("dialogue-search");
+const searchRoot = createRoot(searchPanel);
+const highlightSearch = mountSearchHighlight(source, lineNumbers);
+let searchHit: SearchMatch | null = null;
+let searchPaused = false;
+function resumeSearch() {
+  if (!searchPaused) return;
+  searchPaused = false;
+  refreshSearch();
+}
+function pauseSearch() {
+  if (searchPanel.hidden || searchPaused) return;
+  searchPaused = true;
+  refreshSearch();
+}
+
+function revealSearchMatch(hit: SearchMatch | null, hits: SearchMatch[]) {
+  searchHit = hit;
+  // A clean node form can yield to the result. Keep any unapplied form values intact.
+  if (hit && !hasUnappliedNodeEdits()) nodePanel.hidden = true;
+  if (hit) clearLineMark();
+  highlightSearch(hit, hits);
+  refreshDeleteButton();
+  if (hit) selection.textContent = [matchLocation(hit), hit.node].filter(Boolean).join(" · ");
+  else if (!markedLines) updatePosition();
+  if (editingGraph) renderGraph();
+}
+
+function refreshSearch() {
+  searchRoot.render(<SearchSidebar initialQuery="" open={!searchPanel.hidden} source={source.value}
+    paused={searchPaused} onResume={resumeSearch} pending={editingGraph ? pendingMarkdown : null} onClose={closeSearch} onReveal={revealSearchMatch} />);
+}
+
+function closeSearch() {
+  searchPanel.hidden = true;
+  searchTrigger.setAttribute("aria-expanded", "false");
+  searchTrigger.setAttribute("aria-pressed", "false");
+  refreshSearch();
+  searchTrigger.focus();
+}
+
+function openSearch() {
+  searchPaused = false;
+  searchPanel.hidden = false;
+  searchTrigger.setAttribute("aria-expanded", "true");
+  searchTrigger.setAttribute("aria-pressed", "true");
+  refreshSearch();
+  const field = searchPanel.querySelector("input");
+  field?.focus();
+  field?.select();
+}
+searchTrigger.addEventListener("click", () => searchPanel.hidden ? openSearch() : closeSearch());
 const positions = new Map<string, { x: number; y: number }>();
 let revision = Number(app.dataset.revision);
 let savedSource = source.value;
@@ -178,10 +235,12 @@ function updateSaveStatus(cleanLabel = "No unsaved changes") {
 }
 function graphChanged(message: string) {
   invalidateContinuity();
-  parseStatus.textContent = message + " — press Parse to sync Markdown";
-  graphCount.textContent = `${editingGraph?.nodes.length ?? 0} nodes · ${editingGraph?.edges.length ?? 0} connections · unsynced GUI edits`;
+  parseStatus.textContent = pendingMarkdown === null ? "In sync" : "Graph edits pending";
+  parseStatus.title = message;
+  graphCount.textContent = `${editingGraph?.nodes.length ?? 0} nodes · ${editingGraph?.edges.length ?? 0} connections`;
   graphRenderVersion++;
   updateSaveStatus();
+  refreshSearch();
   renderGraph();
 }
 function renderGraph() {
@@ -209,10 +268,14 @@ function renderGraph() {
     }} /></EditingNodeContext.Provider>);
 }
 
+// Shift-click selects without opening node details, but still returns control to the graph.
+element("graph-root").addEventListener("pointerdown", event => {
+  if (event.shiftKey && event.target instanceof Element && event.target.closest(".react-flow__node, .react-flow__edge")) pauseSearch();
+}, true);
 function selectEdge(edge: GraphEdge) {
+  pauseSearch();
   const selector = toolbar.querySelector<HTMLSelectElement>("#connection-delete");
   if (selector) selector.value = edge.id;
-  parseStatus.textContent = `Selected connection: ${edge.source} → ${edge.target}. Open Connections to delete it.`;
   if (!pendingMarkdown && graphSource === source.value && edge.source_line > 0) markLines(edge.source_line);
   else clearLineMark();
 }
@@ -231,6 +294,7 @@ function deleteConnection() {
 
 
 function deleteGraphSelection() {
+  if (searchHit) return;
   if (!editingGraph || graphSource !== source.value) {
     window.alert("Parse valid Markdown before deleting.");
     return;
@@ -306,13 +370,34 @@ function emptyGraph(message: string) {
   graphSource = null;
   selectedNode = null;
   editingGraph = null;
+  refreshSearch();
   graphCount.textContent = "Not parsed";
   refreshConnectionOptions();
 }
 
+function updatePosition() {
+  const before = source.value.slice(0, source.selectionStart);
+  const lines = before.split("\n");
+  const documentLines = source.value.split("\n");
+  let owner = "";
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const heading = /^\s*#\s+([^\s]+)\s*$/.exec(documentLines[i]);
+    if (heading) { owner = heading[1]; break; }
+  }
+  selection.textContent = `Ln ${lines.length}, Col ${[...lines[lines.length - 1]].length + 1}${owner ? " · " + owner : ""}`;
+}
+
 function updateLines() {
   const count = source.value.split("\n").length;
-  lineNumbers.textContent = Array.from({ length: count }, (_, i) => i + 1).join("\n");
+  if (lineNumbers.children.length !== count) {
+    const rows = document.createDocumentFragment();
+    for (let i = 1; i <= count; i++) {
+      const number = document.createElement("span");
+      number.textContent = String(i);
+      rows.append(number);
+    }
+    lineNumbers.replaceChildren(rows);
+  }
   element("line-count").textContent = `${count} lines`;
   lineNumbers.scrollTop = source.scrollTop;
   clearLineMark();
@@ -324,7 +409,7 @@ function selectLines(first: number, last = first, label?: string) {
   const lineHeight = parseFloat(getComputedStyle(source).lineHeight);
   source.scrollTop = Math.max(0, (first - 3) * lineHeight);
   lineNumbers.scrollTop = source.scrollTop;
-  selection.textContent = `Lines ${first}–${last}${label ? ` · ${label}` : ""}`;
+  selection.textContent = `Ln ${first}, Col 1${label ? ` · ${label}` : ""}`;
 }
 
 // An error's line takes the user into the Markdown box to fix it.
@@ -360,6 +445,7 @@ function selectNode(node: GraphNode) {
   // A source span belongs only to the exact snapshot that produced this graph.
   if (graphSource !== source.value) return;
   if (warnAboutUnappliedEdits()) return;
+  pauseSearch();
   selectedNode = node;
   selectedNodeId = node.id;
   if (node.source_line > 0 && !pendingMarkdown) markLines(node.source_line, node.source_end_line, node.id);
@@ -427,11 +513,12 @@ async function parse(warnAboutStart = true) {
     }
     graphSource = submittedSource;
     editingGraph = graph;
+    refreshSearch();
     //undoStack.length = 0; breaking the undo GUI if parse is pressed 
     closeNodeEditor();
     renderGraph();
     graphCount.textContent = `${graph.nodes.length} nodes · ${graph.edges.length} connections`;
-    parseStatus.textContent = "Graph matches this Markdown";
+    parseStatus.textContent = "In sync";
     showDiagnostics(graph.diagnostics);
     updateSaveStatus();
     if (warnAboutStart && graph.start_nodes.length === 0) {
@@ -520,6 +607,7 @@ async function submitSave(): Promise<boolean> {
       pendingMarkdown = null;
       updateLines();
       graphSource = submittedSource;
+      refreshSearch();
     }
     updateSaveStatus(store.savedLabel);
     conflict?.hide();
@@ -600,12 +688,13 @@ source.addEventListener("input", () => {
   closeNodeEditor();
   showDiagnostics([]);
   parseStatus.textContent = "Edited — parse again";
-  selection.textContent = "Select a node to find its source.";
+  updatePosition();
   updateSaveStatus();
   updateLines();
 });
 source.addEventListener("scroll", () => { lineNumbers.scrollTop = source.scrollTop; positionLineMark(); });
-source.addEventListener("focus", clearLineMark);
+source.addEventListener("selectionchange", () => { if (document.activeElement === source) updatePosition(); });
+source.addEventListener("focus", () => { pauseSearch(); clearLineMark(); });
 parseButton.addEventListener("click", () => { void parse(); });
 saveButton.addEventListener("click", () => { void save(); });
 exportButton?.addEventListener("click", () => { void exportJson(); });
@@ -640,7 +729,7 @@ function showAccessLoss() {
 const shortcutsBlocked = () => Boolean(leaveGuard?.open || loadLatestDialog?.open || loadingLatest);
 
 function setEditorEnabled(enabled: boolean) {
-  source.disabled = parseButton.disabled = !enabled;
+  searchTrigger.disabled = source.disabled = parseButton.disabled = !enabled;
   saveButton.disabled = !enabled || projectAccessLost;
   if (exportButton) exportButton.disabled = !enabled || projectAccessLost;
   toolbar.inert = !enabled;
@@ -652,6 +741,7 @@ function restoreSnapshot(snapshot: ProjectSnapshot) {
   savedSource = source.value;
   pendingMarkdown = null;
   updateLines();
+  refreshSearch();
   revision = snapshot.revision;
   positions.clear();
   applyLayout(positions, snapshot.layout_data);
@@ -683,7 +773,7 @@ async function loadLatestVersion(): Promise<boolean> {
       showDiagnostics([]);
       restoreSnapshot(latest);
       parseStatus.textContent = "Ready to parse";
-      selection.textContent = "Select a node to find its source.";
+      updatePosition();
       saveStatus.dataset.error = "false";
       updateSaveStatus(`Loaded the latest version (revision ${latest.revision})`);
     },
@@ -700,6 +790,15 @@ async function loadLatestVersion(): Promise<boolean> {
 
 document.addEventListener("keydown", (event) => {
 
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f" &&
+      !event.altKey && !event.shiftKey && !searchTrigger.disabled && !document.querySelector("dialog[open]")) {
+    event.preventDefault();
+    openSearch();
+    return;
+  }
+  if (event.key === "Escape" && !searchPanel.hidden && !document.querySelector("dialog[open], [popover]:popover-open, details[open]")) {
+    closeSearch(); return;
+  }
   // Delete or Backspace: remove selected graph items
   if (
     (event.key === "Delete" || event.key === "Backspace") &&
@@ -771,7 +870,7 @@ document.addEventListener("keydown", (event) => {
 window.addEventListener("beforeunload", (event) => {
   if (hasUnsavedChanges() && !leaveGuard?.confirmed) { event.preventDefault(); event.returnValue = ""; }
 });
-mountPanelDivider(element("workspace"), element("panel-divider"));
+mountPanelDivider(element("workspace"), element("panel-divider"), searchPanel);
 updateLines();
 
 // GUI edits remain in a pending buffer until Parse (or Save Draft) is pressed.
@@ -796,8 +895,11 @@ function fieldInput(name: string, value: string) {
 }
 function closeNodeEditor() { nodePanel.hidden = true; clearLineMark(); renderGraph(); }
 // Clicks on the graph must not lose text the user has not applied yet.
+function hasUnappliedNodeEdits() {
+  return !nodePanel.hidden && formValues() !== appliedFormValues;
+}
 function warnAboutUnappliedEdits() {
-  if (nodePanel.hidden || formValues() === appliedFormValues) return false;
+  if (!hasUnappliedNodeEdits()) return false;
   nodeEditError.textContent = "These changes are not applied. Click Apply to Markdown to keep them, or Cancel to discard them.";
   nodeEditError.scrollIntoView({ block: "nearest" });
   return true;
@@ -870,7 +972,7 @@ function refreshDeleteButton() {
 
   if (!button) return;
 
-  const count = selectedNodeIds.size + selectedEdgeIds.size;
+  const count = searchHit ? 0 : selectedNodeIds.size + selectedEdgeIds.size;
 
   button.disabled = count === 0;
   button.textContent = count

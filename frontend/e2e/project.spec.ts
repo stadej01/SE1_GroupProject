@@ -228,11 +228,15 @@ test("selecting a node or connection marks its Markdown, and key presses leave t
 
   const before = await positions(page);
   await page.locator('.react-flow__node[data-id="Node_Greeting"]').click();
-  await expect(page.locator("#source-selection")).toHaveText("Lines 2–6 · Node_Greeting");
+  await expect(page.locator("#source-selection")).toHaveText("Ln 2, Col 1 · Node_Greeting");
   const area = (await source.boundingBox())!;
   const marked = (await mark.boundingBox())!;
-  expect(marked.y - area.y).toBe(18 + 23);
-  expect(marked.height).toBe(5 * 23);
+  const [padding, lineHeight] = await source.evaluate(el => {
+    const style = getComputedStyle(el);
+    return [parseFloat(style.paddingTop), parseFloat(style.lineHeight)];
+  });
+  expect(marked.y - area.y).toBeCloseTo(padding + lineHeight, 0);
+  expect(marked.height).toBeCloseTo(5 * lineHeight, 0);
   await pressKeys();
   await expectTextUntouched();
   await expect(mark).toBeVisible();
@@ -243,7 +247,7 @@ test("selecting a node or connection marks its Markdown, and key presses leave t
 
   const edge = (await page.locator(".react-flow__edge-interaction").first().boundingBox())!;
   await page.mouse.click(edge.x + edge.width / 2, edge.y + edge.height / 2);
-  await expect(page.locator("#parse-status")).toContainText("Selected connection");
+  await expect(page.locator("#parse-status")).toHaveText("In sync");
   await expect(mark).toBeVisible();
   await pressKeys();
   await expectTextUntouched();
@@ -292,7 +296,7 @@ test("the node details close on an empty click or ×, but keep unapplied changes
   await expect(speaker).toHaveValue("Innkeeper");
 
   await details.getByRole("button", { name: "Apply to Markdown", exact: true }).click();
-  await expect(page.locator("#parse-status")).toContainText("Node edited");
+  await expect(page.locator("#parse-status")).toHaveText("Graph edits pending");
   await expect(details.getByRole("alert")).toHaveText("");
   await clickEmptyCanvas();
   await expect(details).toBeHidden();
@@ -330,7 +334,7 @@ test("clicking another node keeps unapplied changes and switches once there are 
   await expect(hint).toContainText("not applied");
 
   await details.getByRole("button", { name: "Apply to Markdown", exact: true }).click();
-  await expect(page.locator("#parse-status")).toContainText("Node edited");
+  await expect(page.locator("#parse-status")).toHaveText("Graph edits pending");
   await expect(hint).toHaveText("");
   await greeting.click();
   await expect(nodeId).toHaveValue("Node_Greeting");
@@ -382,7 +386,7 @@ test("the highlight stays on the node being edited, and dragging moves only the 
   await expectHighlight(shop, greeting);
 
   await details.getByRole("button", { name: "Apply to Markdown", exact: true }).click();
-  await expect(page.locator("#parse-status")).toContainText("Node edited");
+  await expect(page.locator("#parse-status")).toHaveText("Graph edits pending");
   await expectHighlight(shop, greeting);
   await greeting.click();
   await expectHighlight(greeting, shop);
@@ -649,4 +653,63 @@ test("warns on close after only dragging a node and stops warning after saving",
   await page.close({ runBeforeUnload: true });
   await closed;
   expect(unexpected).toEqual([]);
+});
+
+async function openFind(page: Page) {
+  await register(page);
+  await createProject(page);
+  await parse(page);
+  await page.getByRole("button", { name: "Find in dialogue" }).click();
+  return page.getByRole("textbox", { name: "Search dialogue" });
+}
+
+test("US-21 lists all literal matches grouped by kind and line", async ({ page }) => {
+  const field = await openFind(page);
+  await field.fill("shop");
+  await expect(page.locator(".search-summary")).toHaveText("1 of 4");
+  await expect(page.locator(".search-result")).toHaveCount(4);
+  await expect(page.locator(".search-band")).toHaveText(["Dialogue1", "Choices1", "Nodes2"]);
+  await page.getByRole("button", { name: "Match case" }).click();
+  await expect(page.locator(".search-summary")).toHaveText("1 of 2");
+  await page.locator(".search-band").first().click();
+  await expect(page.locator(".search-result")).toHaveCount(1);
+});
+
+test("US-21 selecting and stepping reveal the exact source occurrence", async ({ page }) => {
+  const field = await openFind(page);
+  await field.fill("shop");
+  await page.locator('[data-kind="Nodes"] .search-result').first().click();
+  await expect(page.locator(".search-highlight mark.current")).toHaveText("Shop");
+  await expect(page.locator("#source-selection")).toContainText("Ln 5, Col 29");
+  await expect(page.locator(".search-highlight mark")).toHaveCount(4);
+  await expect(page.locator(".search-ruler i")).toHaveCount(3);
+  await expect(page.locator(".node-edit-panel")).toBeHidden();
+  await field.press("Shift+Enter");
+  await expect(page.locator(".search-highlight mark.current")).toHaveText("shop");
+  // Returning to a result must not turn a prior graph selection into a deletion.
+  await page.locator('.react-flow__node[data-id="Node_Shop"]').click();
+  await expect(page.locator(".node-edit-panel")).toBeVisible();
+  const row = page.locator('[data-kind="Choices"] .search-result');
+  await row.click();
+  await expect(page.locator(".node-edit-panel")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Delete selected", exact: true })).toBeDisabled();
+  await row.press("Delete");
+  await expect(page.locator(".react-flow__node")).toHaveCount(2);
+});
+
+test("US-21 shows no matches, clears the query and returns focus on Escape", async ({ page }) => {
+  const field = await openFind(page);
+  await field.fill("shop");
+  await field.press("ControlOrMeta+f");
+  await page.keyboard.type("moonstone");
+  await expect(field).toHaveValue("moonstone");
+  await expect(page.getByText("No matches", { exact: true })).toBeVisible();
+  await page.locator("#markdown-source").fill(markdown + "Merchant: Found the moonstone.");
+  await expect(page.locator(".react-flow__node")).toHaveCount(0);
+  await page.locator(".search-result").click();
+  await expect(page.locator(".search-highlight mark.current")).toHaveText("moonstone");
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(field).toHaveValue("");
+  await field.press("Escape");
+  await expect(page.getByRole("button", { name: "Find in dialogue" })).toBeFocused();
 });
