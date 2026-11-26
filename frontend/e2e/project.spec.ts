@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -356,10 +357,13 @@ test("the highlight stays on the node being edited, and dragging moves only the 
   await createProject(page);
   await parse(page);
   const yellow = "rgb(245, 184, 0)";
-  const plain = "rgb(212, 212, 216)";
+  const plain = "rgb(182, 194, 207)";
   const details = page.locator(".node-edit-panel");
   const greeting = page.locator('.react-flow__node[data-id="Node_Greeting"]');
   const shop = page.locator('.react-flow__node[data-id="Node_Shop"]');
+  const card = greeting.locator(".dlg-node");
+  const blueStripe = "rgb(61, 90, 128)";
+  await expect(card).toHaveCSS("border-left-color", blueStripe);
   const expectHighlight = async (on: typeof greeting, off: typeof greeting) => {
     await expect(on.locator(".dlg-node")).toHaveCSS("border-top-color", yellow);
     await expect(off.locator(".dlg-node")).toHaveCSS("border-top-color", plain);
@@ -390,24 +394,10 @@ test("the highlight stays on the node being edited, and dragging moves only the 
   await expectHighlight(shop, greeting);
   await greeting.click();
   await expectHighlight(greeting, shop);
-});
-
-test("a node keeps its color stripe when selected and deselected", async ({ page }) => {
-  await register(page);
-  await createProject(page);
-  await parse(page);
-  const blue = "rgb(61, 90, 128)";
-  const node = page.locator('.react-flow__node[data-id="Node_Greeting"]');
-  const card = node.locator(".dlg-node");
-  await expect(card).toHaveCSS("border-left-color", blue);
-
-  await node.click();
-  await expect(card).toHaveCSS("border-top-color", "rgb(245, 184, 0)");
-  await expect(card).toHaveCSS("border-left-color", blue);
-
+  await expect(card).toHaveCSS("border-left-color", blueStripe);
   await page.locator(".react-flow__pane").click({ position: { x: 20, y: 20 } });
-  await expect(card).toHaveCSS("border-top-color", "rgb(212, 212, 216)");
-  await expect(card).toHaveCSS("border-left-color", blue);
+  await expect(card).toHaveCSS("border-top-color", plain);
+  await expect(card).toHaveCSS("border-left-color", blueStripe);
 });
 
 test("← Projects goes straight home when nothing is unsaved", async ({ page }) => {
@@ -675,7 +665,7 @@ test("US-21 lists all literal matches grouped by kind and line", async ({ page }
   await expect(page.locator(".search-result")).toHaveCount(1);
 });
 
-test("US-21 selecting and stepping reveal the exact source occurrence", async ({ page }) => {
+test("US-21 selecting and stepping reveal the exact source occurrence and card", async ({ page }) => {
   const field = await openFind(page);
   await field.fill("shop");
   await page.locator('[data-kind="Nodes"] .search-result').first().click();
@@ -685,7 +675,8 @@ test("US-21 selecting and stepping reveal the exact source occurrence", async ({
   await expect(page.locator(".search-ruler i")).toHaveCount(3);
   await expect(page.locator(".node-edit-panel")).toBeHidden();
   await field.press("Shift+Enter");
-  await expect(page.locator(".search-highlight mark.current")).toHaveText("shop");
+  await expect(page.locator(".dlg-edge-label mark.current")).toHaveText("shop");
+  await expect(page.locator(".node-hit-count")).toHaveText(["3", "1"]);
   // Returning to a result must not turn a prior graph selection into a deletion.
   await page.locator('.react-flow__node[data-id="Node_Shop"]').click();
   await expect(page.locator(".node-edit-panel")).toBeVisible();
@@ -704,6 +695,7 @@ test("US-21 shows no matches, clears the query and returns focus on Escape", asy
   await page.keyboard.type("moonstone");
   await expect(field).toHaveValue("moonstone");
   await expect(page.getByText("No matches", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Fit matches" })).toHaveCount(0);
   await page.locator("#markdown-source").fill(markdown + "Merchant: Found the moonstone.");
   await expect(page.locator(".react-flow__node")).toHaveCount(0);
   await page.locator(".search-result").click();
@@ -712,4 +704,72 @@ test("US-21 shows no matches, clears the query and returns focus on Escape", asy
   await expect(field).toHaveValue("");
   await field.press("Escape");
   await expect(page.getByRole("button", { name: "Find in dialogue" })).toBeFocused();
+});
+
+test("US-21 finds incoming references without opening the node editor", async ({ page }) => {
+  await openFind(page);
+  const refs = page.getByRole("button", { name: "2 references · Find references to Node_Greeting" });
+  await refs.hover();
+  await expect(page.locator(".dlg-edge-label.incoming")).toHaveCount(1);
+  await refs.click();
+  await expect(page.getByRole("textbox", { name: "Search dialogue" })).toHaveValue("Node_Greeting");
+  await expect(page.locator('[data-kind="Nodes"] .search-result')).toHaveCount(3);
+  await expect(page.locator(".node-edit-panel")).toBeHidden();
+});
+
+test("US-21 graph-only matches retain their location after Parse", async ({ page }) => {
+  const field = await openFind(page);
+  await field.press("Escape");
+  await page.locator('.react-flow__node[data-id="Node_Shop"]').click();
+  await page.getByLabel("Dialogue (one line per paragraph)").fill("Check the ledger.");
+  await page.getByRole("button", { name: "Apply to Markdown" }).click();
+  await page.getByRole("button", { name: "Close node details" }).click();
+  await page.getByRole("button", { name: "Find in dialogue" }).click();
+  await field.fill("ledger");
+  await page.locator(".search-result").click();
+  await expect(page.getByTitle("Not in the Markdown yet")).toBeVisible();
+  await expect(page.locator(".node-not-parsed")).toHaveText("Not parsed");
+  await expect(page.locator("#parse-button[data-pending]")).toBeVisible();
+  await expect(page.locator(".search-node .dlg-node__line mark")).toHaveText("ledger");
+  await expect(page.locator("#markdown-source")).toHaveValue(markdown);
+  await page.getByRole("button", { name: "Parse Markdown" }).click();
+  await expect(page.locator(".search-location")).toHaveText("Line 8");
+  await expect(page.locator(".search-highlight mark.current")).toHaveText("ledger");
+  await expect(page.locator(".node-not-parsed, #parse-button[data-pending]")).toHaveCount(0);
+});
+
+test("merchant edge labels remain clear of cards and other labels in both layouts and rotations", async ({ page }) => {
+  await register(page);
+  await createProject(page);
+  const merchant = readFileSync(new URL("../../fixtures/merchant.md", import.meta.url), "utf8");
+  await page.locator("#markdown-source").fill(merchant);
+  await page.getByRole("button", { name: "Parse Markdown" }).click();
+  await page.getByRole("button", { name: "Find in dialogue" }).click();
+  await page.getByRole("textbox", { name: "Search dialogue" }).fill("gold");
+  await expect(page.locator(".dlg-edge-label")).toHaveCount(11);
+  await page.locator("#view-summary").click();
+  for (const direction of ["horizontal", "vertical"]) {
+    await page.locator("#graph-layout").selectOption(direction);
+    for (const rotated of [false, true]) {
+      await page.locator("#rotate-edge-labels").setChecked(rotated);
+      const card = page.locator('.react-flow__node[data-id="Node_Merchant_Greeting"]');
+      await expect(card.locator(direction === "vertical" ? ".react-flow__handle-bottom" : ".react-flow__handle-right")).toBeVisible();
+      const choice = page.locator('.dlg-edge-label[data-edge-id="Node_Merchant_Greeting:choice:0"]');
+      if (rotated) await expect(choice).toHaveAttribute("style", /rotate\(-90deg\)/);
+      else await expect(choice).not.toHaveAttribute("style", /rotate\(/);
+      await expect(page.locator(".dlg-edge-label")).toHaveCount(11);
+      await expect.poll(() => page.locator(".dlg-canvas").evaluate(canvas => {
+        const labels = Array.from(canvas.querySelectorAll(".dlg-edge-label"));
+        const cards = Array.from(canvas.querySelectorAll(".dlg-node"));
+        return labels.flatMap((label, i) => {
+          const a = label.getBoundingClientRect();
+          return [...cards, ...labels.slice(i + 1)].filter(other => {
+            const b = other.getBoundingClientRect();
+            return Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+              Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+          }).map(other => [label.textContent, other.textContent]);
+        });
+      })).toEqual([]);
+    }
+  }
 });

@@ -1,5 +1,7 @@
 /* Editor search and the shared GitHub Light palette. */
 #editor { --secondary: #5d6e82; --control-border: #8796a6; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+#editor #parse-button { position: relative; color: #30485f; background: white; }
+#parse-button[data-pending]::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; background: #c68400; border: 2px solid white; border-radius: 50%; }
 #find-dialogue { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; }
 #editor #find-dialogue[aria-pressed=true], #editor .search-case[aria-pressed=true] { background: #e8f1fb; border-color: #245c9a; color: #245c9a; }
 
@@ -68,6 +70,26 @@
 mark { color: inherit; }
 #editor mark { border-radius: 2px; background: #fde9a6; }
 #editor mark.current { background: #f5b800; box-shadow: 0 0 0 1px #9c7400; color: #1f2328; }
+.dlg-node { position: relative; border: 1px solid #b6c2cf; border-left-width: 4px; border-radius: 8px; box-shadow: 0 1px 2px #202c3914; }
+.dlg-node__id { background: none; color: #202c39; padding: 0; }
+.dlg-node__line strong { color: #6639ba; }
+.dlg-node__preview { color: #1f2328; }
+.dlg-node.search-node { border-color: #245c9a; box-shadow: 0 0 0 3px #bcd6f2; }
+.dlg-node.selected-node { border-top-color: #f5b800; border-bottom-color: #f5b800; border-right-color: #f5b800; box-shadow: 0 0 0 3px #f5c542, 0 0 0 5px #f5c54247; }
+.dlg-node.search-dim { opacity: .65; } .dlg-node.hover-fade { opacity: .45; } .dlg-node.hover-node { opacity: 1; outline: 1px solid #245c9a; }
+.node-hit-count { position: absolute; right: -9px; top: -9px; min-width: 20px; height: 20px; padding: 0 5px; display: grid; place-items: center; border: 2px solid white; border-radius: 10px; background: #f5c84c; color: #3d2c00; font-size: 11px; font-weight: 700; }
+.node-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11px; color: var(--secondary); }
+#editor .node-refs { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px 0 5px; color: #30485f; font-size: 11px; font-weight: 700; border-radius: 10px; }
+#editor .hover-node .node-refs { border-color: #245c9a; background: #e8f1fb; color: #245c9a; }
+.node-not-parsed { color: #9a6700; font-size: 11px; font-weight: 600; }
+.search-node-extra { padding: 5px 7px; border: 1px solid #dfe5eb; border-radius: 5px; background: #f6f8fb; font: 11px/16px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dlg-edge-label { width: max-content; font: 11px/14.5px system-ui,sans-serif; text-align: center; overflow-wrap: anywhere; border-radius: 8px; border-color: #c9d4df; pointer-events: none; }
+.dlg-edge-label.has-match { border-color: #d9a400; }
+.dlg-edge-label.incoming { border-color: #245c9a; color: #245c9a; box-shadow: 0 0 0 2px #d6e6f8; }
+.dlg-edge-label.faded { opacity: .35; }
+.dlg-canvas .react-flow__controls { overflow: hidden; border: 1px solid #8796a6; border-radius: 6px; }
+.dlg-canvas .react-flow__controls-button { width: 28px; height: 28px; }
+.dlg-canvas .fit-matches { color: #8a5a00; }
 @media (max-width: 900px) {
   #dialogue-search { border-bottom: 1px solid #d6dfe7; }
   .search-panel { height: auto; max-height: 40vh; min-height: 0; }
@@ -77,6 +99,8 @@ mark { color: inherit; }
 #line-numbers { padding-inline: 0; }
 #line-numbers span { display: block; padding-inline: 5px 10px; }
 #line-numbers .current-line { background: #eef3f9; color: #245c9a; font-weight: 700; }
+.dlg-node__start { position: absolute; left: 0; bottom: calc(100% + 2px); border: 1px solid #8cc8a4; }
+.dlg-edge-label.search-dim { opacity: .65; }
 .search-location [role=img] { color: #9a6700; }
 
 @media (min-width: 901px) {

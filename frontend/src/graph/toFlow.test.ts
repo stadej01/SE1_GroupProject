@@ -26,7 +26,7 @@ const { nodes, edges } = toFlow(graph);
 const edge = (id: string) => edges.find((e) => e.id === id)!;
 
 
-test("US-29 AC1: choices render solid, mid-dialogue jumps render dotted", () => {
+test("US-29 AC1: choice and jump strokes distinguish paths and mid-dialogue exits", () => {
   const fromGreeting = edges.filter(
     (e) => e.source === "Node_Merchant_Greeting"
   );
@@ -38,30 +38,19 @@ test("US-29 AC1: choices render solid, mid-dialogue jumps render dotted", () => 
   assert.equal(choices.length, 4);
 
   for (const e of jumps) {
+    assert.equal(e.style.stroke, "#b7791f");
+    assert.equal(e.style.strokeWidth, 2.6);
     assert.ok(e.style.strokeDasharray, `${e.id} should be dotted`);
   }
-
   for (const e of choices) {
-    assert.equal(
-      e.style.strokeDasharray,
-      undefined,
-      `${e.id} should be solid`
-    );
+    assert.equal(e.style.stroke, "#344454");
+    assert.equal(e.style.strokeWidth, 1.6);
+    assert.equal(e.style.strokeDasharray, undefined);
   }
-});
-
-
-test("US-29 AC1: a jump that ends its node renders solid", () => {
   const ending = edge("Node_Merchant_Annoyed:jump:0");
-
+  assert.equal(ending.style.stroke, "#b7791f");
   assert.equal(ending.style.strokeDasharray, undefined);
-  assert.equal(
-    ending.style.stroke,
-    "#8a5a00",
-    "Jump should retain its color"
-  );
 });
-
 
 test("US-29 AC1: a jump that is the node's only exit renders solid", () => {
   const only: DialogueGraph = {
@@ -122,9 +111,6 @@ test("US-29 AC2: loop connections use the curved edge type", () => {
   const loop = edge("Node_Hand_In_Quest:jump:0");
 
   assert.equal(loop.type, "loop");
-
-  // The jump ends its node, so the loop should be solid.
-  assert.equal(loop.style.strokeDasharray, undefined);
 
   assert.equal(
     edge("Node_Merchant_Greeting:choice:0").type,

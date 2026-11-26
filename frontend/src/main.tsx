@@ -1,5 +1,5 @@
 import { SearchSidebar } from "./editor/SearchSidebar";
-import { matchLocation, type SearchMatch } from "./editor/search";
+import { referenceCounts, matchLocation, type SearchMatch } from "./editor/search";
 import { mountSearchHighlight } from "./editor/searchHighlight";
 import "vite/modulepreload-polyfill";
 import { createRoot } from "react-dom/client";
@@ -66,6 +66,16 @@ const searchRoot = createRoot(searchPanel);
 const highlightSearch = mountSearchHighlight(source, lineNumbers);
 let searchHit: SearchMatch | null = null;
 let searchPaused = false;
+let searchHits: SearchMatch[] = [];
+let searchRequest = 0;
+let initialQuery = "";
+let countedSource: string | null = null;
+let references = new Map<string, number>();
+function findReferences(id: string) {
+  initialQuery = id;
+  searchRequest++;
+  openSearch();
+}
 function resumeSearch() {
   if (!searchPaused) return;
   searchPaused = false;
@@ -78,6 +88,7 @@ function pauseSearch() {
 }
 
 function revealSearchMatch(hit: SearchMatch | null, hits: SearchMatch[]) {
+  searchHits = hits;
   searchHit = hit;
   // A clean node form can yield to the result. Keep any unapplied form values intact.
   if (hit && !hasUnappliedNodeEdits()) nodePanel.hidden = true;
@@ -90,7 +101,8 @@ function revealSearchMatch(hit: SearchMatch | null, hits: SearchMatch[]) {
 }
 
 function refreshSearch() {
-  searchRoot.render(<SearchSidebar initialQuery="" open={!searchPanel.hidden} source={source.value}
+  parseButton.toggleAttribute("data-pending", pendingMarkdown !== null);
+  searchRoot.render(<SearchSidebar key={searchRequest} initialQuery={initialQuery} open={!searchPanel.hidden} source={source.value}
     paused={searchPaused} onResume={resumeSearch} pending={editingGraph ? pendingMarkdown : null} onClose={closeSearch} onReveal={revealSearchMatch} />);
 }
 
@@ -246,8 +258,10 @@ function graphChanged(message: string) {
 function renderGraph() {
   refreshConnectionOptions();
   if (!editingGraph) return;
+  const graphMarkdown = pendingMarkdown ?? source.value;
+  if (graphMarkdown !== countedSource) { references = referenceCounts(graphMarkdown); countedSource = graphMarkdown; }
   root.render(<EditingNodeContext.Provider value={nodePanel.hidden ? null : selectedNodeId}><DialogueGraph key={graphRenderVersion + (verticalLayout ? 100000 : 0) + (rotateLabels ? 200000 : 0)} graph={editingGraph} savedPositions={positions}
-  vertical={verticalLayout} rotateLabels={rotateLabels}
+  searchMatch={searchHit} searchHits={searchHits} references={references} graphMarkdown={graphMarkdown} findReferences={findReferences} vertical={verticalLayout} rotateLabels={rotateLabels}
   onSelectEdge={selectEdge}
   onSelectionChange={(nodes, edges) => {
     selectedNodeIds = new Set(nodes);

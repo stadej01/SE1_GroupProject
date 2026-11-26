@@ -1,8 +1,11 @@
 
-import { useMemo, useState, useCallback, useEffect } from "react";
+import { useMemo, useState, useCallback, useEffect, useRef } from "react";
 
 import {
-  Background,
+  Background, ControlButton, getViewportForBounds,
+  useNodesInitialized,
+  useReactFlow,
+  useStore,
   Controls,
   ReactFlow,
   applyEdgeChanges,
@@ -23,18 +26,29 @@ import type {
   GraphEdge,
 } from "../graph/contract";
 
-import { toFlow } from "../graph/toFlow";
-import { DialogueNode } from "./DialogueNode";
+import { NODE_H, NODE_W, type Box, toFlow } from "../graph/toFlow";
+import type { SearchMatch } from "../editor/search";
+import { SearchMatchContext, DialogueNode } from "./DialogueNode";
+import { analyzeLine } from "../editor/highlight";
+import { PaintedText } from "../editor/SearchSidebar";
+import { graphBounds, labelSpots, placeLabels } from "../graph/labels";
+import { EdgeLabelContext } from "./edgeLabels";
+import { LabeledEdge } from "./LabeledEdge";
 import { LoopEdge } from "./LoopEdge";
 
 
 // Keep these outside the component to avoid recreating them on each render.
 const nodeTypes = { dialogue: DialogueNode };
-const edgeTypes = { loop: LoopEdge };
+const edgeTypes = { default: LabeledEdge, loop: LoopEdge };
 
 
 interface Props {
   graph: Graph;
+  searchMatch: SearchMatch | null;
+  searchHits: SearchMatch[];
+  references: Map<string, number>;
+  graphMarkdown: string;
+  findReferences(id: string): void;
   savedPositions?: Map<string, { x: number; y: number }>;
 
   onSelectNode: (node: GraphNode) => void;
@@ -65,9 +79,92 @@ interface Props {
 }
 
 
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 2;
+// Keep the first view clear of the legend in the bottom-right corner.
+const FIT_PADDING = { top: "6%", right: "5%", bottom: "72px", left: "5%" } as const;
+
+/** Where each shown label sits along its link, and the area fitting the view must show. */
+function labelLayout(nodes: Node[], edges: Edge[], vertical: boolean, rotated: boolean) {
+  const boxes = new Map<string, Box>(nodes.map(node => [node.id, {
+    x: node.position.x,
+    y: node.position.y,
+    width: node.measured?.width ?? node.width ?? Number(node.style?.width ?? NODE_W),
+    height: node.measured?.height ?? node.height ?? Number(node.style?.height ?? NODE_H),
+  }]));
+  const links = edges.map(edge => ({
+    id: edge.id,
+    source: edge.source,
+    target: edge.target,
+    loop: edge.type === "loop",
+    lane: (edge.data as { lane?: number } | undefined)?.lane ?? 0,
+    label: typeof edge.label === "string" ? edge.label : "",
+  }));
+  const spots = labelSpots(boxes, links, vertical, rotated);
+  const steps = placeLabels([...boxes.values()], spots);
+  return { steps, bounds: graphBounds(boxes, links, vertical, spots, steps) };
+}
+
+const FIT_ICON = "M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z";
+
+function GraphControls({ bounds, ids }: { bounds: Box; ids: string[] }) {
+  const ready = useNodesInitialized();
+  const width = useStore(s => s.width);
+  const height = useStore(s => s.height);
+  const { setViewport, getNodesBounds } = useReactFlow();
+  const latest = useRef(bounds);
+  latest.current = bounds;
+  const fit = useCallback((area: Box) => {
+    if (area.width && area.height && width && height)
+      void setViewport(getViewportForBounds(area, width, height, MIN_ZOOM, MAX_ZOOM, FIT_PADDING));
+  }, [width, height, setViewport]);
+  useEffect(() => { if (ready) fit(latest.current); }, [ready, fit]);
+  return <Controls showInteractive={false} showFitView={false}>
+    <ControlButton className="react-flow__controls-fitview" title="Fit view" aria-label="Fit view" onClick={() => fit(latest.current)}>
+      <svg viewBox="0 0 32 30" aria-hidden="true"><path d={FIT_ICON}/></svg>
+    </ControlButton>
+    {!!ids.length && <ControlButton className="fit-matches" title="Fit matches" aria-label="Fit matches" onClick={() => fit(getNodesBounds(ids))}>
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" fill="none" stroke="currentColor" strokeWidth="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>
+    </ControlButton>}
+  </Controls>;
+}
+
+function SearchCamera({ match }: { match: SearchMatch | null }) {
+  const ready = useNodesInitialized();
+  const width = useStore(state => state.width);
+  const height = useStore(state => state.height);
+  const { getNode, getNodesBounds, getViewport, setViewport } = useReactFlow();
+  useEffect(() => {
+    if (!ready || !match?.node || !getNode(match.node) || !width || !height) return;
+    const box = getNodesBounds([match.node]);
+    const { x, y, zoom } = getViewport();
+    const graphRect = document.getElementById("graph-root")!.getBoundingClientRect();
+    const inspector = document.querySelector(".node-edit-panel:not([hidden])")?.getBoundingClientRect();
+    const areas = inspector && inspector.left < graphRect.right
+      ? [{ x: 0, y: 0, width: inspector.left - graphRect.left, height },
+         { x: 0, y: inspector.bottom - graphRect.top, width, height: graphRect.bottom - inspector.bottom }]
+      : [{ x: 0, y: 0, width, height }];
+    const left = x + box.x * zoom, top = y + box.y * zoom;
+    const right = left + box.width * zoom, bottom = top + box.height * zoom;
+    if (areas.some(area => left >= area.x + 12 && top >= area.y + 12 &&
+        right <= area.x + area.width - 12 && bottom <= area.y + area.height - 52)) return;
+    // Keep pending form edits in view and reveal the match beside or below the inspector.
+    const fit = (area: typeof areas[number]) => Math.min((area.width - 24) / box.width, (area.height - 64) / box.height);
+    const area = areas.reduce((a, b) => fit(a) >= fit(b) ? a : b);
+    const nextZoom = Math.max(0.1, Math.min(zoom, fit(area)));
+    void setViewport({
+      x: area.x + area.width / 2 - (box.x + box.width / 2) * nextZoom,
+      y: area.y + (area.height - 40) / 2 - (box.y + box.height / 2) * nextZoom,
+      zoom: nextZoom,
+    });
+  }, [ready, match, width, height, getNode, getNodesBounds, getViewport, setViewport]);
+  return null;
+}
+
 export function DialogueGraph({
   graph,
   savedPositions,
+  searchMatch, searchHits, references, graphMarkdown, findReferences,
   onSelectNode,
   onMoveNode,
   onEditNode,
@@ -81,7 +178,11 @@ export function DialogueGraph({
 
   // Convert the graph data into React Flow nodes and edges.
   const { nodes, edges } = useMemo(
-    () => toFlow(graph, savedPositions, vertical, rotateLabels),
+    () => {
+      const flow = toFlow(graph, savedPositions, vertical, rotateLabels);
+      // Let React Flow measure cards again when a search adds a row inside one.
+      return { ...flow, nodes: flow.nodes.map(node => ({ ...node, style: { width: node.style.width } })) };
+    },
     [graph, savedPositions, vertical, rotateLabels]
   );
 
@@ -133,11 +234,69 @@ export function DialogueGraph({
     [onConnectNodes]
   );
 
+  const [hovering, setHovering] = useState<string | null>(null);
+  const { steps, bounds } = useMemo(() => labelLayout(liveNodes, liveEdges, vertical, rotateLabels), [liveNodes, liveEdges, vertical, rotateLabels]);
+  const sources = useMemo(() => new Set(graph.edges.filter(e => e.target === hovering).map(e => e.source)), [graph, hovering]);
+  const graphOnly = useMemo(() => new Set(searchHits.filter(h => h.line === null).map(h => h.node)), [searchHits]);
+  const byNode = useMemo(() => {
+    const result = new Map<string, SearchMatch[]>();
+    for (const hit of searchHits) {
+      if (!hit.inGraph || !hit.node) continue;
+      const h = hit.graphVersion ?? hit;
+      const items = result.get(h.node);
+      if (items) items.push(h); else result.set(h.node, [h]);
+    }
+    return result;
+  }, [searchHits]);
+  const current = searchMatch?.inGraph ? searchMatch.graphVersion ?? searchMatch : null;
+  // Pair choice lines with their actual edges even when unapplied source offsets have shifted.
+  const choiceLines = useMemo(() => {
+    const result = new Map<string, number>();
+    const buckets = new Map<string, GraphEdge[]>();
+    for (const edge of graph.edges) {
+      if (edge.kind !== "choice") continue;
+      const key = JSON.stringify([edge.source, edge.target, edge.label, edge.condition || ""]);
+      const bucket = buckets.get(key);
+      if (bucket) bucket.push(edge); else buckets.set(key, [edge]);
+    }
+    let owner = "";
+    for (const [i, line] of graphMarkdown.split("\n").entries()) {
+      const info = analyzeLine(line);
+      if (info.nodeId) owner = info.nodeId;
+      if (!info.choice) continue;
+      const cond = /^\s*\*\s*\[if\s+([^\]]+)\]/.exec(line)?.[1].trim() ?? "";
+      const key = JSON.stringify([owner, info.reference, line.slice(info.choice.start, info.choice.end), cond]);
+      const edge = buckets.get(key)?.shift();
+      if (edge) result.set(edge.id, i + 1);
+    }
+    return result;
+  }, [graph, graphMarkdown]);
+
+  const displayedEdges = liveEdges.map(edge => {
+    const incoming = hovering && edge.target === hovering;
+    const state = hovering ? (incoming ? "incoming" : "faded") : "";
+    const hits = byNode.get(edge.source)?.filter(h => h.kind === "Choices" && h.graphLine === choiceLines.get(edge.id)) ?? [];
+    let label = edge.label;
+    if (hits.length && typeof label === "string") {
+      const text = hits[0].text;
+      const quote = analyzeLine(text).choice!;
+      const prefix = edge.data?.condition ? `[if ${edge.data.condition}] ` : "";
+      label = <>{prefix}<PaintedText text={text} hits={hits} current={current} from={quote.start} to={quote.end}/></>;
+    }
+    return { ...edge, label, data: { ...edge.data, labelClass: state + (hits.length ? " has-match" : !hovering && byNode.size ? " search-dim" : "") },
+      style: incoming ? { ...edge.style, stroke: "#245c9a", strokeWidth: 2.6 } : { ...edge.style, opacity: hovering ? .22 : 1 },
+      markerEnd: incoming && typeof edge.markerEnd === "object" ? { ...edge.markerEnd, color: "#245c9a" } : edge.markerEnd };
+  });
+
   return (
     <div className="dlg-canvas">
+      <SearchMatchContext.Provider value={{ byNode, current, references, graphOnly, findReferences, hovering, sources }}>
+      <EdgeLabelContext.Provider value={steps}>
       <ReactFlow
         nodes={liveNodes}
-        edges={liveEdges}
+        edges={displayedEdges}
+        onNodeMouseEnter={(_, node) => setHovering(node.id)}
+        onNodeMouseLeave={() => setHovering(null)}
 
         onNodesChange={(changes: NodeChange<Node>[]) =>
           setLiveNodes(current => applyNodeChanges(changes, current))
@@ -190,16 +349,16 @@ export function DialogueGraph({
         multiSelectionKeyCode="Shift"
         selectionKeyCode="Shift"
 
-        fitView
-        // Keep the first view clear of the legend in the bottom-right corner.
-        fitViewOptions={{ padding: { top: "5%", right: "10%", bottom: "72px", left: "10%" } }}
         minZoom={0.1}
 
         key={`${graph.snapshot_id}-${vertical}-${rotateLabels}`}
       >
+        <SearchCamera match={current} />
         <Background gap={24} />
-        <Controls showInteractive={false} />
+        <GraphControls bounds={bounds} ids={liveNodes.filter(node => byNode.has(node.id)).map(node => node.id)} />
       </ReactFlow>
+      </EdgeLabelContext.Provider>
+      </SearchMatchContext.Provider>
 
       {onEditNode && (
         <div className="dlg-edit-hint">
@@ -215,8 +374,8 @@ export function DialogueGraph({
               y1="4"
               x2="28"
               y2="4"
-              stroke="#3d5a80"
-              strokeWidth="2"
+              stroke="#344454"
+              strokeWidth="1.6"
             />
           </svg>
           <span>Player choice</span>
@@ -229,8 +388,8 @@ export function DialogueGraph({
               y1="4"
               x2="28"
               y2="4"
-              stroke="#8a5a00"
-              strokeWidth="2"
+              stroke="#b7791f"
+              strokeWidth="2.6"
             />
           </svg>
           <span>Jump (ends the node)</span>
@@ -243,8 +402,8 @@ export function DialogueGraph({
               y1="4"
               x2="28"
               y2="4"
-              stroke="#8a5a00"
-              strokeWidth="2"
+              stroke="#b7791f"
+              strokeWidth="2.6"
               strokeDasharray="2 5"
               strokeLinecap="round"
             />
