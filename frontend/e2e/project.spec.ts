@@ -506,7 +506,7 @@ test("Save and leave shows a stale save and keeps the text on the page", async (
   await expect(page.getByRole("button", { name: "Copy my Markdown", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Load latest version", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "Log out", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /^Account:/ })).toBeEnabled();
 });
 
 test("a modified click on ← Projects opens a new tab and leaves the page alone", async ({ page, context }) => {
@@ -536,7 +536,7 @@ test("register, create, parse, drag, save, and reload a project without dialogs"
   await expect(page.locator(".react-flow__node")).toHaveCount(2);
   await expect(page.locator(".react-flow__edge")).toHaveCount(2);
   await expect.poll(() => positions(page)).toEqual(moved);
-  await expect(page.locator("#save-status")).toHaveText("No unsaved changes");
+  await expect(page.locator("#save-status")).toHaveText("Saved");
   expect(dialogs).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -584,6 +584,7 @@ test("returns to the requested project after login and hides it from another acc
     await visitor.getByRole("button", { name: "Log in", exact: true }).click();
     await expect(visitor).toHaveURL(project.url);
     await expect(visitor.getByRole("heading", { name: project.name, exact: true })).toBeVisible();
+    await visitor.getByRole("button", { name: /^Account:/ }).click();
     await visitor.getByRole("button", { name: "Log out", exact: true }).click();
     await register(visitor);
     const denied = await visitor.goto(project.url);
@@ -677,7 +678,8 @@ test("US-21 selecting and stepping reveal the exact source occurrence and card",
   await field.press("Shift+Enter");
   await expect(page.locator(".dlg-edge-label mark.current")).toHaveText("shop");
   await expect(page.locator(".node-hit-count")).toHaveText(["3", "1"]);
-  // Returning to a result must not turn a prior graph selection into a deletion.
+  // Fit the graph to pick a different node, then return to the search result.
+  await page.getByRole("button", { name: "Fit view", exact: true }).click();
   await page.locator('.react-flow__node[data-id="Node_Shop"]').click();
   await expect(page.locator(".node-edit-panel")).toBeVisible();
   const row = page.locator('[data-kind="Choices"] .search-result');
@@ -738,15 +740,150 @@ test("US-21 graph-only matches retain their location after Parse", async ({ page
   await expect(page.locator(".node-not-parsed, #parse-button[data-pending]")).toHaveCount(0);
 });
 
-test("merchant edge labels remain clear of cards and other labels in both layouts and rotations", async ({ page }) => {
+test("leaving through the account menu can cancel or save an unapplied node edit before logout", async ({ page }) => {
+  const user = await register(page);
+  const project = await createProject(page);
+  await parse(page);
+  await save(page);
+  await page.locator('.react-flow__node[data-id="Node_Shop"]').click();
+  const dialogue = page.getByLabel("Dialogue (one line per paragraph)");
+  await dialogue.fill("Keep the ledger.");
+  const account = page.getByRole("button", { name: /^Account:/ });
+  const logout = page.getByRole("button", { name: "Log out", exact: true });
+  await expect(logout).toBeHidden();
+  await account.click();
+  await logout.click();
+  const dialog = page.getByRole("dialog", { name: "Save changes before logging out?" });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(account).toBeFocused();
+  await expect(dialogue).toHaveValue("Keep the ledger.");
+  await account.click();
+  await logout.click();
+  await dialog.getByRole("button", { name: "Save and log out" }).click();
+  await expect(page).toHaveURL(/accounts\/login/);
+  await page.getByLabel("Email:", {exact:true}).fill(user.email);
+  await page.getByLabel("Password:", {exact:true}).fill(user.password);
+  await page.getByRole("button", {name:"Log in",exact:true}).click();
+  await expectHome(page);
+  await reopen(page, project.url);
+  await expect(page.locator("#markdown-source")).toHaveValue(/Keep the ledger\./);
+});
+
+test("discard and log out keeps the last saved version", async ({ page }) => {
+  const user = await register(page);
+  const { url } = await createProject(page);
+  await parse(page);
+  await save(page);
+  await page.locator("#markdown-source").fill(markdown.replace("Welcome, traveler.", "Discard this change."));
+  await page.getByRole("button", { name: /^Account:/ }).click();
+  await page.getByRole("button", { name: "Log out", exact: true }).click();
+  await page.getByRole("button", { name: "Discard and log out" }).click();
+  await expect(page).toHaveURL(/accounts\/login/);
+  await page.getByLabel("Email:", { exact: true }).fill(user.email);
+  await page.getByLabel("Password:", { exact: true }).fill(user.password);
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await expectHome(page);
+  await reopen(page, url);
+  await expect(page.locator("#markdown-source")).toHaveValue(markdown);
+});
+
+const merchant = readFileSync(new URL("../../fixtures/merchant.md", import.meta.url), "utf8");
+
+function merchantLine(fragment: string) {
+  const line = merchant.split("\n").findIndex(text => text.includes(fragment)) + 1;
+  expect(line, fragment).toBeGreaterThan(0);
+  return line;
+}
+
+async function openMerchantSearch(page: Page) {
   await register(page);
   await createProject(page);
-  const merchant = readFileSync(new URL("../../fixtures/merchant.md", import.meta.url), "utf8");
   await page.locator("#markdown-source").fill(merchant);
   await page.getByRole("button", { name: "Parse Markdown" }).click();
   await page.getByRole("button", { name: "Find in dialogue" }).click();
-  await page.getByRole("textbox", { name: "Search dialogue" }).fill("gold");
+  return page.getByRole("textbox", { name: "Search dialogue" });
+}
+
+test("merchant search centers readable results and resets Markdown scrolling for a match near the line start", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const field = await openMerchantSearch(page);
+  const graph = page.locator("#graph-root");
+  const status = page.locator(".search-summary");
+  const source = page.locator("#markdown-source");
+  async function expectFocus(count: number, id: string) {
+    await expect(status).toHaveText(`${count} of 4`);
+    const node = graph.locator(`.react-flow__node[data-id="${id}"] .search-node`);
+    await expect(node).toBeVisible();
+    await expect.poll(() => node.evaluate(card => {
+      const viewport = card.closest(".react-flow")!.getBoundingClientRect();
+      const box = card.getBoundingClientRect();
+      const zoom = box.width / (card as HTMLElement).offsetWidth;
+      return {
+        inside: box.left >= viewport.left && box.right <= viewport.right &&
+          box.top >= viewport.top && box.bottom <= viewport.bottom,
+        centered: Math.abs(box.left + box.right - viewport.left - viewport.right) < 4 &&
+          Math.abs(box.top + box.bottom - viewport.top - viewport.bottom) < 4,
+        readable: zoom >= 1 && zoom * parseFloat(getComputedStyle(card.querySelector(".dlg-node__preview")!).fontSize) >= 11,
+      };
+    })).toEqual({ inside: true, centered: true, readable: true });
+  }
+  await field.fill("gold");
+  await expectFocus(1, "Node_Merchant_Greeting");
+  const choice = page.locator('[data-kind="Choices"] .search-result');
+  await expect(choice.locator(".snippet")).toHaveText("I'll buy the enchanted dagger (50 Gold).");
+  expect(await choice.locator(".choice-before").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const graphBox = (await graph.boundingBox())!;
+  const edgeHit = (await graph.locator(".dlg-edge-label mark.current").boundingBox())!;
+  expect(edgeHit.x + edgeHit.width).toBeLessThanOrEqual(graphBox.x + graphBox.width);
+
+  // Manual fitting stays in effect until the user selects a result again.
+  await page.getByRole("button", { name: "Fit view", exact: true }).click();
+  await expect.poll(() => graph.locator(".react-flow__viewport").evaluate(el =>
+    new DOMMatrixReadOnly(getComputedStyle(el).transform).a)).toBeLessThan(1);
+  await choice.click();
+  await expectFocus(1, "Node_Merchant_Greeting");
+  await field.press("Enter");
+  await expectFocus(2, "Node_Merchant_Greeting");
+  await page.getByRole("button", { name: "Next match" }).click();
+  await expectFocus(3, "Node_Buy_Dagger");
+  await field.press("ArrowDown");
+  await expectFocus(4, "Node_Buy_Dagger");
+  await field.press("Escape");
+  await page.getByRole("button", { name: "Find in dialogue" }).click();
+  await expectFocus(4, "Node_Buy_Dagger");
+
+  await field.fill("Node_Buy_Dagger");
+  await expect(page.locator("#source-selection")).toContainText(`Ln ${merchantLine("#line:chc_mrc_001")},`);
+  await expect.poll(() => source.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+  const mark = (await page.locator(".search-highlight mark.current").boundingBox())!;
+  const layer = (await page.locator(".search-highlight").boundingBox())!;
+  expect(Math.abs(mark.x + mark.width - layer.x - layer.width)).toBeLessThan(2);
+  await field.press("Enter");
+  await expect(page.locator("#source-selection")).toContainText(`Ln ${merchantLine("# Node_Buy_Dagger")},`);
+  await expect.poll(() => source.evaluate(el => el.scrollLeft)).toBe(0);
+
+  await field.fill("Node_Exit");
+  const endLine = merchantLine("<!-- end: Node_Exit -->");
+  await page.locator('[data-kind="Nodes"] .search-result').filter({ hasText: "end: Node_Exit" }).click();
+  await expect(page.locator("#source-selection")).toContainText(`Ln ${endLine},`);
+  await expect(graph.locator('[data-id="Node_Exit"] .search-node .dlg-node__end')).toHaveText("END");
+});
+
+test("merchant edge labels remain clear of cards and other labels in both layouts and rotations", async ({ page }) => {
+  const field = await openMerchantSearch(page);
+  await field.fill("gold");
   await expect(page.locator(".dlg-edge-label")).toHaveCount(11);
+  const amulet = page.locator('.dlg-edge-label[data-edge-id="Node_Merchant_Greeting:choice:1"]');
+  const wordRects = await amulet.evaluate(el => {
+    const text = el.firstChild!;
+    const word = "has_stolen_amulet";
+    const start = text.textContent!.indexOf(word);
+    const range = document.createRange();
+    range.setStart(text, start);
+    range.setEnd(text, start + word.length);
+    return range.getClientRects().length;
+  });
+  expect(wordRects).toBe(1);
   await page.locator("#view-summary").click();
   for (const direction of ["horizontal", "vertical"]) {
     await page.locator("#graph-layout").selectOption(direction);

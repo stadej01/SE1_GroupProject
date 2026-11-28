@@ -14,6 +14,11 @@ export interface SearchMatch {
   graphVersion?: SearchMatch;
 }
 
+export interface SearchSelection {
+  current: SearchMatch | null;
+  hits: SearchMatch[];
+}
+
 function occurrences(markdown: string, term: RegExp, graphOnly = false) {
   const hits: (SearchMatch & { fieldKey: string | null })[] = [];
   let dialogueIndex = 0;

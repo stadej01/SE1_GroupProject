@@ -51,9 +51,18 @@ const PAD_Y = 6;
 export const BESIDE_GAP = 6;
 
 export function labelSize(text: string, rotated = false, maxWidth = LABEL_MAX_WIDTH): { width: number; height: number } {
-  const textWidth = text.length * CHAR_WIDTH;
-  const lines = Math.max(1, Math.ceil(textWidth / (maxWidth - PAD_X)));
-  const width = Math.min(maxWidth, textWidth + PAD_X);
+  const words = text.trim().split(/\s+/);
+  const longestWord = words.reduce((length, word) => Math.max(length, word.length), 0);
+  const width = Math.max(longestWord * CHAR_WIDTH + PAD_X, Math.min(maxWidth, text.length * CHAR_WIDTH + PAD_X));
+  let lines = 1, used = 0;
+  for (const word of words) {
+    const wordWidth = word.length * CHAR_WIDTH;
+    if (used && used + CHAR_WIDTH + wordWidth > width - PAD_X) {
+      lines++;
+      used = 0;
+    }
+    used += (used ? CHAR_WIDTH : 0) + wordWidth;
+  }
   const height = lines * LINE_HEIGHT + PAD_Y;
   return rotated ? { width: height, height: width } : { width, height };
 }
@@ -64,6 +73,8 @@ export function labelSize(text: string, rotated = false, maxWidth = LABEL_MAX_WI
  */
 export const LABEL_STEPS = [0.5, ...Array.from({ length: 11 }, (_, i) => (i + 1) * 0.04).flatMap(d => [0.5 - d, 0.5 + d])]
   .map(step => Math.round(step * 100) / 100);
+
+const SOURCE_FIRST_STEPS = [...LABEL_STEPS].sort((a, b) => a - b);
 
 export interface LabelSpot {
   id: string;
@@ -116,7 +127,7 @@ function collisionIndex() {
 }
 
 /** Choose the clearest point along each link, giving already placed labels priority. */
-export function placeLabels(nodes: Box[], spots: LabelSpot[]): Map<string, number> {
+export function placeLabels(nodes: Box[], spots: LabelSpot[], currentChoice?: string): Map<string, number> {
   const obstacles = collisionIndex();
   for (const node of nodes) obstacles.add(node);
   const placed = collisionIndex();
@@ -125,7 +136,8 @@ export function placeLabels(nodes: Box[], spots: LabelSpot[]): Map<string, numbe
     let best = LABEL_STEPS[0];
     let bestBox = labelBox(spot, spot.at(best));
     let bestScore = Infinity;
-    for (const step of LABEL_STEPS) {
+    // When search centers the source card, keep its highlighted choice nearby.
+    for (const step of spot.id === currentChoice ? SOURCE_FIRST_STEPS : LABEL_STEPS) {
       const box = labelBox(spot, spot.at(step));
       const score = obstacles.score(box, 4) + placed.score(box, 2);
       if (score < bestScore) {

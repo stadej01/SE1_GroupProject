@@ -58,8 +58,10 @@ export function mountSearchHighlight(source: HTMLTextAreaElement, gutter: HTMLEl
     const right = last.getBoundingClientRect().right;
     if (rect.top < area.top) source.scrollTop += rect.top - area.top - 8;
     else if (rect.bottom > area.bottom) source.scrollTop += rect.bottom - area.bottom + 8;
-    if (right - rect.left > area.width - 16 || rect.left < area.left + 4) source.scrollLeft += rect.left - area.left - 8;
-    else if (right > area.right - 4) source.scrollLeft += right - area.right + 8;
+    // Measure in unscrolled source coordinates so a previous hit cannot hide the line start.
+    const startX = source.scrollLeft + rect.left - area.left;
+    const endX = source.scrollLeft + right - area.left;
+    source.scrollLeft = Math.max(0, Math.min(Math.floor(startX), Math.ceil(endX - area.width)));
     position();
   };
 }

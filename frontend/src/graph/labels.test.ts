@@ -40,7 +40,8 @@ test("long text wraps to fit the gap between columns, and turned text swaps its 
   assert.equal(labelMaxWidth(true, true), 108);
   const text = "[if has_stolen_amulet == true] I found your missing amulet!";
   const flat = labelSize(text, false, 104);
-  assert.equal(flat.width, 104);
+  assert.equal(flat.width, labelSize("has_stolen_amulet").width);
+  assert.equal(labelSize("has_stolen_amulet", false, 60).height, labelSize("jump").height);
   assert.ok(flat.height > 40);
   assert.deepEqual(labelSize(text, true, 104), { width: flat.height, height: flat.width });
   assert.equal(labelSize("jump").width < 50, true);

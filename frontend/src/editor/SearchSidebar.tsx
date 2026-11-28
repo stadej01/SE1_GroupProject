@@ -10,6 +10,16 @@ export function PaintedText({ text, hits, current, syntax = false, from, to }: {
     : <span key={i} className={p.color || undefined}>{p.text}</span>)}</>;
 }
 
+function ChoiceSnippet({ hit, hits, current, from, to }: {
+  hit: SearchMatch; hits: SearchMatch[]; current: SearchMatch | null; from: number; to: number;
+}) {
+  return <span className="snippet choice-snippet">
+    <span className="choice-before"><bdi><PaintedText text={hit.text} hits={hits} current={current} from={from} to={hit.start}/></bdi></span>
+    <mark className={current ? "current" : undefined}>{hit.text.slice(hit.start, hit.end)}</mark>
+    <span className="choice-after"><PaintedText text={hit.text} hits={hits} current={current} from={hit.end} to={to}/></span>
+  </span>;
+}
+
 const symbols = {
   Dialogue: "M21 14a2 2 0 0 1-2 2H9l-5 4V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z",
   Choices: "M5 4v11a3 3 0 0 0 3 3h10m-4-4 4 4-4 4M5 7h13m-4-4 4 4-4 4",
@@ -89,10 +99,11 @@ export function SearchSidebar({ open, source, pending, initialQuery, paused, onR
           const current = active && matches.includes(active) && !paused ? active : null;
           const h = current ?? matches[0];
           const code = kind === "Variables" || kind === "Nodes";
-          const w = snippetWindow(h);
+          const w = snippetWindow(h, kind === "Choices" ? h.text.length : undefined);
           return <button className="search-result" key={h.line ?? "g" + h.graphLine} ref={current ? row : undefined}
             aria-current={current ? "true" : undefined} onClick={() => select(matches[0])}>
-            <span className={code ? "snippet code" : "snippet"}>{w.prefix && "…"}<PaintedText text={h.text} hits={matches} current={current} syntax={code} {...w}/>{w.suffix && "…"}</span>
+            {kind === "Choices" ? <ChoiceSnippet hit={h} hits={matches} current={current} from={w.from} to={w.to}/> :
+              <span className={code ? "snippet code" : "snippet"}>{w.prefix && "…"}<PaintedText text={h.text} hits={matches} current={current} syntax={code} {...w}/>{w.suffix && "…"}</span>}
             <span className="search-location">{h.line === null ? <span role="img" aria-label="Not in the Markdown yet" title="Not in the Markdown yet"><SearchIcon name="graph"/></span> : <><span className="visually-hidden">Line </span>{h.line}</>}</span>
             <span className="search-owner">{h.node || "Markdown"}{kind === "Dialogue" && h.speaker && " · " + h.speaker}</span>
           </button>;

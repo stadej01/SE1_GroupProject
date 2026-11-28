@@ -1,5 +1,5 @@
 import { SearchSidebar } from "./editor/SearchSidebar";
-import { referenceCounts, matchLocation, type SearchMatch } from "./editor/search";
+import { referenceCounts, matchLocation, type SearchMatch, type SearchSelection } from "./editor/search";
 import { mountSearchHighlight } from "./editor/searchHighlight";
 import "vite/modulepreload-polyfill";
 import { createRoot } from "react-dom/client";
@@ -55,6 +55,20 @@ const diagnosticList = element("diagnostics");
 const getCsrfToken = () => readCsrfToken(document.cookie, app.dataset.csrfCookie!);
 const request = createRequest(getCsrfToken);
 const store = createStore({ openUrl: app.dataset.openUrl, saveUrl: app.dataset.saveUrl!, getCsrfToken, request });
+const accountTrigger = document.querySelector<HTMLButtonElement>("#account-trigger");
+const accountMenu = document.querySelector<HTMLElement>("#editor-account-menu");
+function positionAccountMenu() {
+  if (!accountMenu || !accountTrigger) return;
+  const box = accountTrigger.getBoundingClientRect();
+  accountMenu.style.top = `${box.bottom + 5}px`;
+  accountMenu.style.right = `${document.documentElement.clientWidth - box.right}px`;
+}
+accountMenu?.addEventListener("beforetoggle", event => {
+  if ((event as ToggleEvent).newState === "open") positionAccountMenu();
+});
+window.addEventListener("resize", () => {
+  if (accountMenu?.matches(":popover-open")) positionAccountMenu();
+});
 const logoutForm = document.querySelector<HTMLFormElement>("#logout-form");
 logoutForm?.addEventListener("submit", () => {
   logoutForm.querySelector<HTMLInputElement>('input[name="csrfmiddlewaretoken"]')!.value = getCsrfToken();
@@ -64,9 +78,8 @@ const searchTrigger = element<HTMLButtonElement>("find-dialogue");
 const searchPanel = element("dialogue-search");
 const searchRoot = createRoot(searchPanel);
 const highlightSearch = mountSearchHighlight(source, lineNumbers);
-let searchHit: SearchMatch | null = null;
+let searchSelection: SearchSelection = { current: null, hits: [] };
 let searchPaused = false;
-let searchHits: SearchMatch[] = [];
 let searchRequest = 0;
 let initialQuery = "";
 let countedSource: string | null = null;
@@ -88,8 +101,7 @@ function pauseSearch() {
 }
 
 function revealSearchMatch(hit: SearchMatch | null, hits: SearchMatch[]) {
-  searchHits = hits;
-  searchHit = hit;
+  searchSelection = { current: hit, hits };
   // A clean node form can yield to the result. Keep any unapplied form values intact.
   if (hit && !hasUnappliedNodeEdits()) nodePanel.hidden = true;
   if (hit) clearLineMark();
@@ -115,6 +127,7 @@ function closeSearch() {
 }
 
 function openSearch() {
+  accountMenu?.hidePopover();
   searchPaused = false;
   searchPanel.hidden = false;
   searchTrigger.setAttribute("aria-expanded", "true");
@@ -240,9 +253,10 @@ function hasUnsavedChanges() {
   return isDirty({ source: source.value, savedSource, pendingMarkdown, project: store.project,
     positionVersion, savedPositionVersion });
 }
-function updateSaveStatus(cleanLabel = "No unsaved changes") {
+function updateSaveStatus(cleanLabel = "Saved") {
+  saveStatus.dataset.dirty = String(hasWorkToKeep());
   if (saveStatus.dataset.error !== "true") {
-    saveStatus.textContent = hasUnsavedChanges() ? "Unsaved changes" : cleanLabel;
+    saveStatus.textContent = hasWorkToKeep() ? "Unsaved changes" : cleanLabel;
   }
 }
 function graphChanged(message: string) {
@@ -261,7 +275,7 @@ function renderGraph() {
   const graphMarkdown = pendingMarkdown ?? source.value;
   if (graphMarkdown !== countedSource) { references = referenceCounts(graphMarkdown); countedSource = graphMarkdown; }
   root.render(<EditingNodeContext.Provider value={nodePanel.hidden ? null : selectedNodeId}><DialogueGraph key={graphRenderVersion + (verticalLayout ? 100000 : 0) + (rotateLabels ? 200000 : 0)} graph={editingGraph} savedPositions={positions}
-  searchMatch={searchHit} searchHits={searchHits} references={references} graphMarkdown={graphMarkdown} findReferences={findReferences} vertical={verticalLayout} rotateLabels={rotateLabels}
+  selection={searchSelection} references={references} graphMarkdown={graphMarkdown} findReferences={findReferences} vertical={verticalLayout} rotateLabels={rotateLabels}
   onSelectEdge={selectEdge}
   onSelectionChange={(nodes, edges) => {
     selectedNodeIds = new Set(nodes);
@@ -308,7 +322,7 @@ function deleteConnection() {
 
 
 function deleteGraphSelection() {
-  if (searchHit) return;
+  if (searchSelection.current) return;
   if (!editingGraph || graphSource !== source.value) {
     window.alert("Parse valid Markdown before deleting.");
     return;
@@ -685,6 +699,10 @@ async function exportJson() {
 
 // A save that was already running may not include the newest edits.
 async function saveBeforeLeaving(): Promise<boolean> {
+  if (hasUnappliedNodeEdits()) {
+    editForm.requestSubmit();
+    if (hasUnappliedNodeEdits()) return false;
+  }
   leavingAfterSave = true;
   const saved = (!activeSave || await activeSave) && (!hasUnsavedChanges() || await save());
   if (!saved) leavingAfterSave = false;
@@ -715,7 +733,8 @@ exportButton?.addEventListener("click", () => { void exportJson(); });
 const backLink = document.querySelector<HTMLAnchorElement>("#back-to-projects");
 const leaveDialog = document.querySelector<HTMLDialogElement>("#leave-dialog");
 const leaveGuard = backLink && leaveDialog
-  ? mountLeaveDialog({ link: backLink, dialog: leaveDialog, hasUnsavedChanges, save: saveBeforeLeaving })
+  ? mountLeaveDialog({ link: backLink, dialog: leaveDialog, logoutForm, accountTrigger,
+      hasUnsavedChanges: hasWorkToKeep, save: saveBeforeLeaving })
   : null;
 
 // After a 409 the user keeps their text and either copies it or loads the latest version.
@@ -882,7 +901,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 window.addEventListener("beforeunload", (event) => {
-  if (hasUnsavedChanges() && !leaveGuard?.confirmed) { event.preventDefault(); event.returnValue = ""; }
+  if (hasWorkToKeep() && !leaveGuard?.confirmed) { event.preventDefault(); event.returnValue = ""; }
 });
 mountPanelDivider(element("workspace"), element("panel-divider"), searchPanel);
 updateLines();
@@ -894,6 +913,7 @@ nodePanel.hidden = true;
 nodePanel.innerHTML = `<header class="node-edit-header"><h3>Edit selected node</h3><button type="button" id="dismiss-node-editor" aria-label="Close node details">×</button></header><p class="node-edit-help">Changes update the graph immediately. Press Parse to sync them to Markdown.</p><form id="node-edit-form"><label>Node ID<input name="node_id" readonly></label><label>Speaker (required)<input name="speaker" required></label><label>Audience (comma-separated)<input name="audience"></label><label>Dialogue (one line per paragraph)<textarea name="dialogue" rows="5" required></textarea></label><h4>Additional fields</h4><div id="node-extra-fields"></div><button type="button" id="add-node-field">+ Add field</button><div class="node-edit-actions"><button type="submit">Apply to Markdown</button><button type="button" id="close-node-editor">Cancel</button></div><p id="node-edit-error" role="alert"></p></form>`;
 app.append(nodePanel);
 const editForm = nodePanel.querySelector<HTMLFormElement>("#node-edit-form")!;
+editForm.addEventListener("input", () => updateSaveStatus());
 const extras = nodePanel.querySelector<HTMLElement>("#node-extra-fields")!;
 const nodeEditError = nodePanel.querySelector<HTMLElement>("#node-edit-error")!;
 let appliedFormValues = "";
@@ -907,11 +927,18 @@ function fieldInput(name: string, value: string) {
   const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "×"; remove.setAttribute("aria-label", "Remove field"); remove.addEventListener("click", () => row.remove());
   row.append(key, val, remove); extras.append(row);
 }
-function closeNodeEditor() { nodePanel.hidden = true; clearLineMark(); renderGraph(); }
+function closeNodeEditor() {
+  const discardedEdits = hasUnappliedNodeEdits();
+  nodePanel.hidden = true;
+  clearLineMark();
+  if (discardedEdits) updateSaveStatus();
+  renderGraph();
+}
 // Clicks on the graph must not lose text the user has not applied yet.
 function hasUnappliedNodeEdits() {
   return !nodePanel.hidden && formValues() !== appliedFormValues;
 }
+function hasWorkToKeep() { return hasUnsavedChanges() || hasUnappliedNodeEdits(); }
 function warnAboutUnappliedEdits() {
   if (!hasUnappliedNodeEdits()) return false;
   nodeEditError.textContent = "These changes are not applied. Click Apply to Markdown to keep them, or Cancel to discard them.";
@@ -971,12 +998,11 @@ editForm.addEventListener("submit", event => {
 // Graph editing toolbar. All operations use the same pending Markdown buffer.
 const toolbar = document.createElement("div");
 toolbar.className = "graph-edit-toolbar";
-toolbar.innerHTML = `<button type="button" id="new-graph-node">+ New node</button><button type="button" id="check-continuity-button">Check continuity</button><span id="continuity-status" role="status" aria-live="polite"></span><details class="toolbar-menu starting-node-picker"><summary id="starting-node-summary">Starting nodes (none)</summary><fieldset id="starting-node-list" class="toolbar-panel"><legend>Select conversation entry nodes</legend></fieldset></details><details class="toolbar-menu"><summary id="connections-summary">Connections (0)</summary><div class="toolbar-panel connections-panel"><label>From <input id="connection-from" list="graph-node-options" aria-label="Connection source node" placeholder="Search nodes" autocomplete="off"></label><label>To <input id="connection-to" list="graph-node-options" aria-label="Connection target node" placeholder="Search nodes" autocomplete="off"></label><datalist id="graph-node-options"></datalist><label class="panel-row">Type <select id="connection-kind"><option value="choice">Player choice</option><option value="jump">Automatic jump</option></select></label><button type="button" id="add-graph-connection" class="panel-row">+ Connect nodes</button><span class="toolbar-note panel-row">Drag from a node's output handle to another node's input to connect.</span><hr class="panel-row"><label class="panel-row">Connections <select id="connection-delete" aria-label="Select connection to delete"></select></label><button type="button" id="delete-graph-connection" class="panel-row">Delete connection</button></div></details><details class="toolbar-menu"><summary id="view-summary">View</summary><div class="toolbar-panel view-panel"><label>Layout <select id="graph-layout"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select></label><label class="checkbox-row"><input type="checkbox" id="rotate-edge-labels"> Rotate connector text 90°</label></div></details>`;
+toolbar.innerHTML = `<button type="button" id="new-graph-node">+ New node</button><button type="button" id="check-continuity-button">Check continuity</button><span id="continuity-status" role="status" aria-live="polite"></span><details class="toolbar-menu starting-node-picker"><summary id="starting-node-summary">Starting nodes (none)</summary><fieldset id="starting-node-list" class="toolbar-panel"><legend>Select conversation entry nodes</legend></fieldset></details><details class="toolbar-menu"><summary id="connections-summary">Connections (0)</summary><div class="toolbar-panel connections-panel"><label>From <input id="connection-from" list="graph-node-options" aria-label="Connection source node" placeholder="Filter node IDs" autocomplete="off"></label><label>To <input id="connection-to" list="graph-node-options" aria-label="Connection target node" placeholder="Filter node IDs" autocomplete="off"></label><datalist id="graph-node-options"></datalist><label class="panel-row">Type <select id="connection-kind"><option value="choice">Player choice</option><option value="jump">Automatic jump</option></select></label><button type="button" id="add-graph-connection" class="panel-row">+ Connect nodes</button><hr class="panel-row"><label class="panel-row">Connections <select id="connection-delete" aria-label="Select connection to delete"></select></label><button type="button" id="delete-graph-connection" class="panel-row">Delete connection</button></div></details><details class="toolbar-menu"><summary id="view-summary">View</summary><div class="toolbar-panel view-panel"><label>Layout <select id="graph-layout"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select></label><label class="checkbox-row"><input type="checkbox" id="rotate-edge-labels"> Rotate connector text 90°</label></div></details>`;
 toolbar.insertAdjacentHTML(
-  "afterbegin",
-  `<button type="button" id="delete-graph-selection" disabled>
-    Delete selected
-  </button>`
+  "beforeend",
+  `<button type="button" id="delete-graph-selection" title="Delete selected (Delete / Backspace)" disabled>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 7h14M10 4h4M8 7l.8 12h6.4L16 7"/></svg><span class="visually-hidden">Delete selected</span></button>`
 );
 
 function refreshDeleteButton() {
@@ -986,10 +1012,10 @@ function refreshDeleteButton() {
 
   if (!button) return;
 
-  const count = searchHit ? 0 : selectedNodeIds.size + selectedEdgeIds.size;
+  const count = searchSelection.current ? 0 : selectedNodeIds.size + selectedEdgeIds.size;
 
   button.disabled = count === 0;
-  button.textContent = count
+  button.querySelector("span")!.textContent = count
     ? `Delete selected (${count})`
     : "Delete selected";
 }

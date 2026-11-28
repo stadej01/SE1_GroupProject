@@ -27,7 +27,7 @@ import type {
 } from "../graph/contract";
 
 import { NODE_H, NODE_W, type Box, toFlow } from "../graph/toFlow";
-import type { SearchMatch } from "../editor/search";
+import type { SearchMatch, SearchSelection } from "../editor/search";
 import { SearchMatchContext, DialogueNode } from "./DialogueNode";
 import { analyzeLine } from "../editor/highlight";
 import { PaintedText } from "../editor/SearchSidebar";
@@ -44,8 +44,7 @@ const edgeTypes = { default: LabeledEdge, loop: LoopEdge };
 
 interface Props {
   graph: Graph;
-  searchMatch: SearchMatch | null;
-  searchHits: SearchMatch[];
+  selection: SearchSelection;
   references: Map<string, number>;
   graphMarkdown: string;
   findReferences(id: string): void;
@@ -85,7 +84,7 @@ const MAX_ZOOM = 2;
 const FIT_PADDING = { top: "6%", right: "5%", bottom: "72px", left: "5%" } as const;
 
 /** Where each shown label sits along its link, and the area fitting the view must show. */
-function labelLayout(nodes: Node[], edges: Edge[], vertical: boolean, rotated: boolean) {
+function labelLayout(nodes: Node[], edges: Edge[], vertical: boolean, rotated: boolean, currentChoice?: string) {
   const boxes = new Map<string, Box>(nodes.map(node => [node.id, {
     x: node.position.x,
     y: node.position.y,
@@ -101,24 +100,49 @@ function labelLayout(nodes: Node[], edges: Edge[], vertical: boolean, rotated: b
     label: typeof edge.label === "string" ? edge.label : "",
   }));
   const spots = labelSpots(boxes, links, vertical, rotated);
-  const steps = placeLabels([...boxes.values()], spots);
+  const steps = placeLabels([...boxes.values()], spots, currentChoice);
   return { steps, bounds: graphBounds(boxes, links, vertical, spots, steps) };
 }
 
 const FIT_ICON = "M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z";
 
-function GraphControls({ bounds, ids }: { bounds: Box; ids: string[] }) {
+// At native scale the card body is 12 px and its highlighted code rows are 11 px.
+const SEARCH_MIN_ZOOM = 1;
+
+function GraphControls({ bounds, ids, selection }: { bounds: Box; ids: string[]; selection: SearchSelection }) {
   const ready = useNodesInitialized();
   const width = useStore(s => s.width);
   const height = useStore(s => s.height);
-  const { setViewport, getNodesBounds } = useReactFlow();
+  const nodeId = selection.current?.inGraph ? selection.current.node : null;
+  // Search can add a code row. Center using the updated card height as soon as it is measured.
+  const nodeHeight = useStore(s => nodeId ? s.nodeLookup.get(nodeId)?.measured.height : undefined);
+  const { setViewport, getNodesBounds, getViewport } = useReactFlow();
   const latest = useRef(bounds);
   latest.current = bounds;
   const fit = useCallback((area: Box) => {
     if (area.width && area.height && width && height)
       void setViewport(getViewportForBounds(area, width, height, MIN_ZOOM, MAX_ZOOM, FIT_PADDING));
   }, [width, height, setViewport]);
-  useEffect(() => { if (ready) fit(latest.current); }, [ready, fit]);
+
+  const previousSize = useRef({ width: 0, height: 0 });
+  useEffect(() => {
+    if (!ready || !width || !height) return;
+    const resized = previousSize.current.width !== width || previousSize.current.height !== height;
+    previousSize.current = { width, height };
+    if (!nodeId || !nodeHeight) {
+      if (resized) fit(latest.current);
+      return;
+    }
+    const box = getNodesBounds([nodeId]);
+    const area = searchViewport(width, height, box);
+    const maxFit = Math.min((area.width - 24) / box.width, (area.height - 24) / box.height);
+    const zoom = Math.max(SEARCH_MIN_ZOOM, Math.min(getViewport().zoom, maxFit));
+    void setViewport({
+      x: area.x + area.width / 2 - (box.x + box.width / 2) * zoom,
+      y: area.y + area.height / 2 - (box.y + box.height / 2) * zoom,
+      zoom,
+    });
+  }, [selection, nodeId, nodeHeight, ready, width, height, fit, getNodesBounds, getViewport, setViewport]);
   return <Controls showInteractive={false} showFitView={false}>
     <ControlButton className="react-flow__controls-fitview" title="Fit view" aria-label="Fit view" onClick={() => fit(latest.current)}>
       <svg viewBox="0 0 32 30" aria-hidden="true"><path d={FIT_ICON}/></svg>
@@ -129,42 +153,21 @@ function GraphControls({ bounds, ids }: { bounds: Box; ids: string[] }) {
   </Controls>;
 }
 
-function SearchCamera({ match }: { match: SearchMatch | null }) {
-  const ready = useNodesInitialized();
-  const width = useStore(state => state.width);
-  const height = useStore(state => state.height);
-  const { getNode, getNodesBounds, getViewport, setViewport } = useReactFlow();
-  useEffect(() => {
-    if (!ready || !match?.node || !getNode(match.node) || !width || !height) return;
-    const box = getNodesBounds([match.node]);
-    const { x, y, zoom } = getViewport();
-    const graphRect = document.getElementById("graph-root")!.getBoundingClientRect();
-    const inspector = document.querySelector(".node-edit-panel:not([hidden])")?.getBoundingClientRect();
-    const areas = inspector && inspector.left < graphRect.right
-      ? [{ x: 0, y: 0, width: inspector.left - graphRect.left, height },
-         { x: 0, y: inspector.bottom - graphRect.top, width, height: graphRect.bottom - inspector.bottom }]
-      : [{ x: 0, y: 0, width, height }];
-    const left = x + box.x * zoom, top = y + box.y * zoom;
-    const right = left + box.width * zoom, bottom = top + box.height * zoom;
-    if (areas.some(area => left >= area.x + 12 && top >= area.y + 12 &&
-        right <= area.x + area.width - 12 && bottom <= area.y + area.height - 52)) return;
-    // Keep pending form edits in view and reveal the match beside or below the inspector.
-    const fit = (area: typeof areas[number]) => Math.min((area.width - 24) / box.width, (area.height - 64) / box.height);
-    const area = areas.reduce((a, b) => fit(a) >= fit(b) ? a : b);
-    const nextZoom = Math.max(0.1, Math.min(zoom, fit(area)));
-    void setViewport({
-      x: area.x + area.width / 2 - (box.x + box.width / 2) * nextZoom,
-      y: area.y + (area.height - 40) / 2 - (box.y + box.height / 2) * nextZoom,
-      zoom: nextZoom,
-    });
-  }, [ready, match, width, height, getNode, getNodesBounds, getViewport, setViewport]);
-  return null;
+/** Keep unapplied edits visible when the inspector occupies part of the canvas. */
+function searchViewport(width: number, height: number, box: Box): Box {
+  const graph = document.getElementById("graph-root")!.getBoundingClientRect();
+  const inspector = document.querySelector(".node-edit-panel:not([hidden])")?.getBoundingClientRect();
+  if (!inspector || inspector.left >= graph.right) return { x: 0, y: 0, width, height };
+  const beside = { x: 0, y: 0, width: inspector.left - graph.left, height };
+  const below = { x: 0, y: inspector.bottom - graph.top, width, height: graph.bottom - inspector.bottom };
+  const fits = (area: Box) => Math.min((area.width - 24) / box.width, (area.height - 24) / box.height);
+  return fits(beside) >= fits(below) ? beside : below;
 }
 
 export function DialogueGraph({
   graph,
   savedPositions,
-  searchMatch, searchHits, references, graphMarkdown, findReferences,
+  selection, references, graphMarkdown, findReferences,
   onSelectNode,
   onMoveNode,
   onEditNode,
@@ -175,6 +178,8 @@ export function DialogueGraph({
   onSelectionChange,
   onPaneClick,
 }: Props) {
+
+  const { current: searchMatch, hits: searchHits } = selection;
 
   // Convert the graph data into React Flow nodes and edges.
   const { nodes, edges } = useMemo(
@@ -235,7 +240,6 @@ export function DialogueGraph({
   );
 
   const [hovering, setHovering] = useState<string | null>(null);
-  const { steps, bounds } = useMemo(() => labelLayout(liveNodes, liveEdges, vertical, rotateLabels), [liveNodes, liveEdges, vertical, rotateLabels]);
   const sources = useMemo(() => new Set(graph.edges.filter(e => e.target === hovering).map(e => e.source)), [graph, hovering]);
   const graphOnly = useMemo(() => new Set(searchHits.filter(h => h.line === null).map(h => h.node)), [searchHits]);
   const byNode = useMemo(() => {
@@ -271,6 +275,11 @@ export function DialogueGraph({
     }
     return result;
   }, [graph, graphMarkdown]);
+
+  const currentChoice = current?.kind === "Choices"
+    ? [...choiceLines].find(([, line]) => line === current.graphLine)?.[0] : undefined;
+  const { steps, bounds } = useMemo(() => labelLayout(liveNodes, liveEdges, vertical, rotateLabels, currentChoice),
+    [liveNodes, liveEdges, vertical, rotateLabels, currentChoice]);
 
   const displayedEdges = liveEdges.map(edge => {
     const incoming = hovering && edge.target === hovering;
@@ -353,9 +362,8 @@ export function DialogueGraph({
 
         key={`${graph.snapshot_id}-${vertical}-${rotateLabels}`}
       >
-        <SearchCamera match={current} />
         <Background gap={24} />
-        <GraphControls bounds={bounds} ids={liveNodes.filter(node => byNode.has(node.id)).map(node => node.id)} />
+        <GraphControls bounds={bounds} selection={selection} ids={liveNodes.filter(node => byNode.has(node.id)).map(node => node.id)} />
       </ReactFlow>
       </EdgeLabelContext.Provider>
       </SearchMatchContext.Provider>
