@@ -1040,6 +1040,18 @@ class ExportProjectTests(ProjectAPITestCase):
         self.assertEqual(error["field"], "nodes[0].sequence[0].speaker")
         self.assertIn("nodes[0].sequence[0].speaker", error["message"])
 
+    def test_broken_link_is_blocked_and_names_its_field(self):
+        """US-17 AC2: the 422 report names the field of the broken link."""
+        markdown = '<!-- start: Node_1 -->\n# Node_1\nMerchant: Hi.\n* "Go" -> Node_Missing\n'
+
+        response = self.export_project(self.saved_project(markdown))
+
+        self.assertEqual(response.status_code, status.HTTP_422_UNPROCESSABLE_ENTITY)
+        error = response.json()["diagnostics"][0]
+        self.assertEqual(error["field"], "nodes[0].choices[0].target")
+        self.assertIn("(field: nodes[0].choices[0].target)", error["message"])
+
+
     def test_new_project_without_markdown_fails_validation(self):
         response = self.export_project(self.create_project())
 

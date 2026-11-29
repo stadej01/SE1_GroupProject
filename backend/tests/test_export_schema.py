@@ -111,5 +111,38 @@ class CompilerBlocksBadStructure(unittest.TestCase):
         self.assertEqual(log["diagnostics"][0]["field"], "nodes[0].sequence[0].speaker")
 
 
+class BrokenLinksNameTheirField(unittest.TestCase):
+    """US-17 AC2: a broken link blocks the export and names the field that failed."""
+
+    def errors(self, markdown):
+        with self.assertRaises(GraphValidationError) as raised:
+            compile_to_json(parse_markdown_to_ast(markdown))
+        return [item for item in raised.exception.diagnostics if item["severity"] == "error"]
+
+    def test_missing_choice_target_names_its_field(self):
+        errors = self.errors('<!-- start: Node_A -->\n# Node_A\nNarrator: Hi.\n* "Go" -> Node_Missing\n')
+        self.assertEqual(errors[0]["field"], "nodes[0].choices[0].target")
+        self.assertEqual(errors[0]["line"], 4)
+        self.assertIn("Node_Missing", errors[0]["message"])
+        self.assertIn("nodes[0].choices[0].target", errors[0]["message"])
+
+    def test_missing_jump_target_names_its_field(self):
+        errors = self.errors("<!-- start: Node_A -->\n# Node_A\nNarrator: Hi.\n<<jump: Node_Missing>>\n")
+        self.assertEqual(errors[0]["field"], "nodes[0].sequence[1].target")
+
+    def test_missing_start_node_names_its_field(self):
+        errors = self.errors("<!-- start: Node_Gone -->\n# Node_A\nNarrator: Hi.\n")
+        self.assertEqual(errors[0]["field"], "start_nodes[0]")
+
+    def test_duplicate_node_id_names_the_second_one(self):
+        errors = self.errors("<!-- start: Node_A -->\n# Node_A\nNarrator: Hi.\n\n# Node_A\nNarrator: Again.\n")
+        self.assertEqual(errors[0]["field"], "nodes[1].id")
+
+    def test_blank_choice_text_names_its_field(self):
+        errors = self.errors('<!-- start: Node_A -->\n# Node_A\n* "  " -> Node_A\n')
+        self.assertEqual(errors[0]["field"], "nodes[0].choices[0].text")
+
+
+
 if __name__ == "__main__":
     unittest.main()

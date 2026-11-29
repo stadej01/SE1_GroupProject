@@ -60,6 +60,12 @@ def _schema_diagnostic(ast, issue):
     }
 
 
+def _name_field(item):
+    """Put the failing field's path in an error's message, for the export report."""
+    if item["severity"] == "error" and item.get("field"):
+        return {**item, "message": f'{item["message"].rstrip(".")} (field: {item["field"]}).'}
+    return item
+
 def compile_to_json(ast):
     """Return the export for a valid AST.
 
@@ -69,7 +75,7 @@ def compile_to_json(ast):
     """
     diagnostics = validate_graph_integrity(ast)
     if any(item["severity"] == "error" for item in diagnostics):
-        raise GraphValidationError(diagnostics)
+        raise GraphValidationError([_name_field(item) for item in diagnostics])
 
     export = {
         "schema_version": SCHEMA_VERSION,
