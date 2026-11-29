@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ProjectRequestError } from "./api";
+import { isMembershipDenied, ProjectRequestError } from "./api";
 import { ExportBlockedError, exportErrorNotice, exportFilename, exportProject, parseWarnings } from "./export";
 
 const EXPORT = { schema_version: "1.0", snapshot_id: "abc", start_nodes: ["Node_1"], nodes: [] };
@@ -38,9 +38,11 @@ test("a 422 reply becomes an ExportBlockedError with the error log", async test 
 
 for (const status of [401, 403, 404, 503]) {
   test(`a ${status} reply is a ProjectRequestError`, async test => {
-    test.mock.method(globalThis, "fetch", async () => Response.json({ detail: "No." }, { status }));
+    const body = status === 403 ? { code: "not_team_member", detail: "No." } : { detail: "No." };
+    test.mock.method(globalThis, "fetch", async () => Response.json(body, { status }));
     await assert.rejects(exportProject("/x"), (error: unknown) =>
-      error instanceof ProjectRequestError && error.status === status && error.detail === "No.");
+      error instanceof ProjectRequestError && error.status === status && error.detail === "No." &&
+      isMembershipDenied(error) === (status === 403));
   });
 }
 

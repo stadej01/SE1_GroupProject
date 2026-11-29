@@ -3,6 +3,13 @@
 From backend/, with a local PostgreSQL server you can create databases on:
 
     export INTEGRATION_DATABASE_URL=postgresql://user@127.0.0.1:5432/postgres
+
+In PowerShell, set the variable with:
+
+    $env:INTEGRATION_DATABASE_URL = "postgresql://user@127.0.0.1:5432/postgres"
+
+Then run on either platform:
+
     python manage.py test teams.test_concurrency --settings=config.settings_postgres_test
 
 Django creates and drops its own test database. Remote databases are refused.
