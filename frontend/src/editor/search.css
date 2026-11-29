@@ -36,6 +36,7 @@
 @media (min-width: 901px) {
   #editor { --rail-width: 340px; }
   .workspace:has(#dialogue-search:not([hidden])) { grid-template-columns: var(--source-panel-width, 38%) 1px minmax(0,1fr) var(--rail-width); }
+  #editor .node-edit-panel { top: calc(var(--app-header-height) + var(--graph-header-height, var(--panel-header-height)) + 8px); max-height: calc(100vh - var(--app-header-height) - var(--graph-header-height, var(--panel-header-height)) - 24px); }
   #editor:has(#dialogue-search:not([hidden])) .node-edit-panel { right: calc(var(--rail-width) + 12px); }
 }
 @media (min-width: 901px) and (max-width: 1360px) {

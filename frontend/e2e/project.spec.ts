@@ -830,7 +830,11 @@ test("merchant search centers readable results and resets Markdown scrolling for
   await expectFocus(1, "Node_Merchant_Greeting");
   const choice = page.locator('[data-kind="Choices"] .search-result');
   await expect(choice.locator(".snippet")).toHaveText("I'll buy the enchanted dagger (50 Gold).");
-  expect(await choice.locator(".choice-before").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await choice.locator("mark.current").evaluate(mark => {
+    const row = mark.closest(".search-result")!.getBoundingClientRect();
+    const box = mark.getBoundingClientRect();
+    return box.width > 0 && box.left >= row.left && box.right <= row.right;
+  })).toBe(true);
   const graphBox = (await graph.boundingBox())!;
   const edgeHit = (await graph.locator(".dlg-edge-label mark.current").boundingBox())!;
   expect(edgeHit.x + edgeHit.width).toBeLessThanOrEqual(graphBox.x + graphBox.width);

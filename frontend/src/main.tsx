@@ -1036,6 +1036,8 @@ function createConnection(from: string, to: string, kind: "choice" | "jump", lab
   graphChanged("Connection added");
 }
 element("graph-panel-header").append(toolbar);
+const graphHeader = element("graph-panel-header");
+new ResizeObserver(() => app.style.setProperty("--graph-header-height", `${graphHeader.offsetHeight}px`)).observe(graphHeader);
 mountToolbarMenus(toolbar);
 continuityButtonElement = toolbar.querySelector<HTMLButtonElement>("#check-continuity-button")!;
 continuityStatusElement = toolbar.querySelector<HTMLElement>("#continuity-status")!;
