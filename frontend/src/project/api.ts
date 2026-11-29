@@ -18,12 +18,24 @@ export class ProjectRequestError extends Error {
     public readonly detail: unknown = null,
     public readonly revision?: number,
     public readonly isJson = true,
+    public readonly code?: string,
   ) {
     super(status === null ? "Could not reach the server."
       : isJson ? `Project request failed (${status}).`
       : `The server returned an unexpected response (${status}).`);
     this.name = "ProjectRequestError";
   }
+
+  static fromJson(status: number, body: { detail?: unknown; revision?: unknown; code?: unknown } | null) {
+    return new ProjectRequestError(status, body?.detail ?? body,
+      typeof body?.revision === "number" ? body.revision : undefined, true,
+      typeof body?.code === "string" ? body.code : undefined);
+  }
+}
+
+export function isMembershipDenied(error: unknown): boolean {
+  return error instanceof ProjectRequestError && error.status === 403 &&
+    error.code === "not_team_member";
 }
 
 async function projectRequest<T>(url: string, init: RequestInit): Promise<T> {
@@ -39,10 +51,7 @@ async function projectRequest<T>(url: string, init: RequestInit): Promise<T> {
   let body;
   try { body = await response.json(); }
   catch { throw new ProjectRequestError(response.status, null, undefined, false); }
-  if (!response.ok) {
-    throw new ProjectRequestError(response.status, body?.detail ?? body,
-      typeof body?.revision === "number" ? body.revision : undefined);
-  }
+  if (!response.ok) throw ProjectRequestError.fromJson(response.status, body);
   return body as T;
 }
 

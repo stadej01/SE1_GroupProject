@@ -60,7 +60,7 @@ export async function exportProject(url: string, unsaved?: UnsavedExport): Promi
     try { body = await response.json(); }
     catch { throw new ProjectRequestError(response.status, null, undefined, false); }
     if (response.status === 422) throw new ExportBlockedError(body?.diagnostics ?? [], body?.detected_at);
-    throw new ProjectRequestError(response.status, body?.detail ?? body);
+    throw ProjectRequestError.fromJson(response.status, body);
   }
   
   // Keep the server's JSON byte for byte instead of re-serializing it.

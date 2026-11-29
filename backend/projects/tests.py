@@ -538,6 +538,7 @@ class OpenProjectTests(ProjectAPITestCase):
         response = self.open_project(project_id)
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.json()["code"], "not_team_member")
         self.assertNotIn("markdown_source", response.json())
 
     def test_unauthenticated_request_returns_401(self):
@@ -671,6 +672,7 @@ class SaveProjectTests(ProjectAPITestCase):
         response = self.save_project(project_id, self.MARKDOWN, self.NODES)
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.json()["code"], "not_team_member")
         self.assertEqual(Project.objects.get(pk=project_id).revision, 1)
 
     def test_unauthenticated_request_returns_401(self):
@@ -1096,6 +1098,7 @@ class ExportProjectTests(ProjectAPITestCase):
         response = self.export_project(project_id)
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.json()["code"], "not_team_member")
         self.assertNotIn("nodes", response.json())
 
     def test_unauthenticated_export_returns_401(self):
@@ -1175,6 +1178,7 @@ class ExportProjectTests(ProjectAPITestCase):
         response = self.export_unsaved(project_id, self.VALID)
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.json()["code"], "not_team_member")
 
     def test_unauthenticated_unsaved_export_returns_401(self):
         project_id = self.create_project()
@@ -1202,6 +1206,7 @@ class ExportCsrfTests(ProjectAPITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertTrue(response.json()["detail"].startswith("CSRF Failed"))
+        self.assertNotEqual(response.json().get("code"), "not_team_member")
 
     def test_cookie_post_with_csrf_exports(self):
         self.client.get("/")
