@@ -323,6 +323,67 @@ The login page sends the email and password to `POST /api/v1/auth/login`. It ret
 
 A stale save returns `409`. Failed storage reads or writes return `503`, as does waiting too long for another save to the same branch. The editor displays the reason and keeps unsaved text available.
 
+#### Export format and schema version
+
+The export (`GET` or `POST /api/v1/projects/<project_id>/export`) is a JSON file. Its first key is `schema_version`, currently `"1.0"`, so anyone reading the file can check compatibility before using it. The version is the constant `SCHEMA_VERSION` in [backend/dialogue_graph/compiler.py](backend/dialogue_graph/compiler.py). It never changes by itself: change it only when the shape of the export changes.
+
+The file has four top-level keys: `schema_version`, `snapshot_id`, `start_nodes`, and `nodes`. Each node has an `id`, `metadata`, `sequence` (dialogue lines, jumps, and `[set: ...]` mutations in written order), and `choices`. `condition` and `line_id` are `null` when a line has none. [backend/dialogue_graph/export_schema.py](backend/dialogue_graph/export_schema.py) lists every field and type.
+
+Before sending the file, the server checks the script (duplicate node IDs, missing jump or choice targets, blank choice text, missing starting nodes), then checks the finished JSON against that schema. If either check fails, no file is created and the server returns `422` with a timestamped error log. Each error that comes from a field includes its path in `field`, and the message names it too:
+
+```json
+{
+  "ok": false,
+  "detected_at": "2026-11-29T17:12:00.000000Z",
+  "snapshot_id": "…",
+  "diagnostics": [
+    {
+      "severity": "error",
+      "message": "Target node Node_Missing does not exist in this document (field: nodes.choices.target).",
+      "line": 4,
+      "node_id": "Node_A",
+      "field": "nodes.choices.target"
+    }
+  ]
+}
+```
+
+Warnings, such as a script with no starting node, do not block the export. They come back in the `X-Dialogue-Warnings` header.
+
+**Changing the export format.** Edit `export_schema.py` and `compiler.py`, then raise `SCHEMA_VERSION`. Regenerate [fixtures/merchant.export.json](fixtures/merchant.export.json), which `backend/tests/test_export_schema.py` compares with the real export, and update the tests that spell out the version. From the repository root:
+
+```bash
+cd backend
+python - <<'EOF'
+import json
+from pathlib import Path
+from dialogue_graph import compile_to_json, parse_markdown_to_ast
+root = Path("..")
+markdown = (root / "fixtures" / "merchant.md").read_text(encoding="utf-8")
+export, _ = compile_to_json(parse_markdown_to_ast(markdown))
+text = json.dumps(export, indent=2, ensure_ascii=False) + "\n"
+(root / "fixtures" / "merchant.export.json").write_text(text, encoding="utf-8", newline="\n")
+EOF
+```
+
+<details>
+<summary>Windows PowerShell</summary>
+
+```powershell
+cd backend
+@'
+import json
+from pathlib import Path
+from dialogue_graph import compile_to_json, parse_markdown_to_ast
+root = Path("..")
+markdown = (root / "fixtures" / "merchant.md").read_text(encoding="utf-8")
+export, _ = compile_to_json(parse_markdown_to_ast(markdown))
+text = json.dumps(export, indent=2, ensure_ascii=False) + "\n"
+(root / "fixtures" / "merchant.export.json").write_text(text, encoding="utf-8", newline="\n")
+'@ | python -
+```
+</details>
+
 #### Use a token from a terminal
 
 Start the app first. Sign in with your account:
@@ -448,6 +509,7 @@ python manage.py runserver 127.0.0.1:8000 --settings=config.settings
 
 - The parser uses a regex prototype. The planned Lark parser and full dialogue language are pending.
 - Export compiles the last saved revision. With unsaved changes, the editor asks whether to save first or to export the editor text without saving. The JSON has no top-level `variables` list yet, because the dialogue script has no variable declarations. `[set: ...]` lines are exported in each node's `sequence`.
+- The export's schema check is a short hand-written checker in `export_schema.py`, not a JSON Schema library. The version is `1.0`; the design document's API example shows `1.0.0`.
 - Save stores text and positions without running the parser. Its `diagnostics` stays empty; positions for deleted nodes remain stored.
 - Layout direction resets when a project reopens.
 - Browsers do not allow a custom dialog when a tab closes. Only **← Projects** offers save or discard; other ways of leaving use the browser's built-in prompt.
