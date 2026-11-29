@@ -191,15 +191,14 @@ export function DialogueGraph({
 
   const [liveNodes, setLiveNodes] = useState<Node[]>(nodes as Node[]);
   const [liveEdges, setLiveEdges] = useState<Edge[]>(edges as Edge[]);
+  const [drawnNodes, setDrawnNodes] = useState(nodes);
 
   // Update React Flow when the parsed graph or layout changes.
-  useEffect(() => {
+  if (drawnNodes !== nodes) {
+    setDrawnNodes(nodes);
     setLiveNodes(nodes as Node[]);
-  }, [nodes]);
-
-  useEffect(() => {
     setLiveEdges(edges as Edge[]);
-  }, [edges]);
+  }
 
   // Create a new connection by dragging between node handles.
   const connect = useCallback(
