@@ -678,7 +678,6 @@ test("US-21 selecting and stepping reveal the exact source occurrence and card",
   await field.press("Shift+Enter");
   await expect(page.locator(".dlg-edge-label mark.current")).toHaveText("shop");
   await expect(page.locator(".node-hit-count")).toHaveText(["3", "1"]);
-  // Fit the graph to pick a different node, then return to the search result.
   await page.getByRole("button", { name: "Fit view", exact: true }).click();
   await page.locator('.react-flow__node[data-id="Node_Shop"]').click();
   await expect(page.locator(".node-edit-panel")).toBeVisible();
@@ -836,7 +835,6 @@ test("merchant search centers readable results and resets Markdown scrolling for
   const edgeHit = (await graph.locator(".dlg-edge-label mark.current").boundingBox())!;
   expect(edgeHit.x + edgeHit.width).toBeLessThanOrEqual(graphBox.x + graphBox.width);
 
-  // Manual fitting stays in effect until the user selects a result again.
   await page.getByRole("button", { name: "Fit view", exact: true }).click();
   await expect.poll(() => graph.locator(".react-flow__viewport").evaluate(el =>
     new DOMMatrixReadOnly(getComputedStyle(el).transform).a)).toBeLessThan(1);

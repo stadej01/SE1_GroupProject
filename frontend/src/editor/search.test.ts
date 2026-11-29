@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { analyzeLine, paintedSegments } from "./highlight";
-import { groupMatches, referenceCounts, snippetWindow, matchLocation, searchDialogue } from "./search";
+import { groupMatches, indexOfMatch, referenceCounts, rowKey, snippetWindow, matchLocation, searchDialogue } from "./search";
 
 test("literal search returns each occurrence with its source spelling and column", () => {
   const text = "<!-- outside -->\n# Shop\nGuide: 🌙 [gold] and [GOLD]";
@@ -97,4 +97,23 @@ test("a quoted choice can contain comment delimiters and an arrow without creati
   assert.deepEqual(Object.fromEntries(referenceCounts(text)), { B: 1 });
   assert.equal(searchDialogue(text, null, "here")[0].kind, "Choices");
   assert.equal(searchDialogue(text, null, "#line:x")[0].kind, "Dialogue");
+});
+
+test("the selected match keeps its place when results are rebuilt, and through Parse", () => {
+  const source = "# A\nM: gold\nM: gold";
+  const [, second] = searchDialogue(source, null, "gold");
+  assert.equal(indexOfMatch(searchDialogue(source, null, "gold"), second), 1);
+  assert.equal(indexOfMatch(searchDialogue(source, null, "gold"), null), 0);
+  assert.equal(indexOfMatch(searchDialogue(source, null, "silver"), second), 0);
+
+  const pending = "# A\nM: gold\nM: gold\nM: gold ledger";
+  const before = searchDialogue(source, pending, "gold");
+  const graphOnly = before.find(hit => hit.line === null)!;
+  assert.equal(rowKey(graphOnly), "g4");
+  const after = searchDialogue(pending, null, "gold");
+  assert.equal(after[indexOfMatch(after, graphOnly)].line, 4);
+  assert.equal(rowKey(after[indexOfMatch(after, graphOnly)]), "4");
+
+  const moved = searchDialogue("# A\n@category: shop\nM: gold\nM: gold", null, "gold");
+  assert.equal(indexOfMatch(moved, second), 0);
 });

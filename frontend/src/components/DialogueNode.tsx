@@ -1,9 +1,10 @@
 import { createContext, useContext } from "react";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
 import type { DialogueNodeData } from "../graph/toFlow";
-import type { GraphNode } from "../graph/contract";
 import { type SearchMatch, snippetWindow } from "../editor/search";
-import { PaintedText, SearchIcon } from "../editor/SearchSidebar";
+import { cardField } from "../editor/graphSearch";
+import { PaintedText } from "../editor/PaintedText";
+import { SearchIcon } from "../editor/SearchIcon";
 
 export const EditingNodeContext = createContext<string | null>(null);
 export const SearchMatchContext = createContext<{
@@ -13,29 +14,11 @@ export const SearchMatchContext = createContext<{
 
 const SWATCH: Record<string, string> = { blue: "#3d5a80", red: "#b23a48", green: "#4f7942", purple: "#6b4e9b" };
 
-function inlineField(node: GraphNode, match: SearchMatch) {
-  const position = (field: string, value: string, offset: number) => {
-    if (offset < 0 || match.start < offset || match.end > offset + value.length) return null;
-    return { field, start: match.start - offset, end: match.end - offset, match };
-  };
-  if (/^\s*#\s+/.test(match.text)) return position("id", node.id, match.text.indexOf(node.id));
-  const i = match.dialogueIndex;
-  const speech = i === undefined ? null : node.dialogue_lines?.[i];
-  if (speech) {
-    return position("speech-" + i, speech.text, match.text.indexOf(speech.text, match.text.indexOf(":") + 1))
-      ?? position("speaker-" + i, speech.speaker, match.text.indexOf(speech.speaker));
-  }
-  const category = /(?:^\s*@|<!--\s*|,\s*)category\s*:\s*([^,\s>]+)/i.exec(match.text);
-  if (category && category[1] === node.category)
-    return position("category", category[1], category.index + category[0].lastIndexOf(category[1]));
-  return null;
-}
-
 export function DialogueNode({ data, selected }: NodeProps<Node<DialogueNodeData, "dialogue">>) {
   const search = useContext(SearchMatchContext);
   const hits = search.byNode.get(data.id) ?? [];
   const current = search.current?.node === data.id ? search.current : null;
-  const inline = hits.map(h => inlineField(data, h)).filter(h => h !== null);
+  const inline = hits.map(h => cardField(data, h)).filter(h => h !== null);
   const paint = (field: string, text: string) => {
     const ranges = inline.filter(i => i.field === field);
     return <PaintedText text={text} hits={ranges} current={ranges.find(i => i.match === current) ?? null}/>;

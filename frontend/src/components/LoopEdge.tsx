@@ -26,7 +26,6 @@ export function LoopEdge(props: EdgeProps<Edge<LoopData, "loop">>) {
     : loopPath(sourceX, sourceY, targetX, targetY, loopClearance(boxes, targetX, sourceX, lane), lane);
   const steps = useContext(EdgeLabelContext);
   const point = alongRun(points, steps.get(id) ?? 0.5);
-  // Up the side of a vertical layout, the text sits beside the line, clear of the nodes.
   const beside = Boolean(data?.vertical && !data?.rotateLabels);
   const transform = beside
     ? `translate(0, -50%) translate(${point.x + BESIDE_GAP}px, ${point.y}px)`

@@ -40,7 +40,6 @@ export function mountLeaveDialog(options: {
   function ask(logout: boolean, origin: HTMLElement) {
     loggingOut = logout;
     returnFocus = origin;
-    // US-38 hides Save and supplies its own access-lost labels.
     dialog.toggleAttribute("data-logout", logout && !saveAndLeave.hidden);
     if (logout && !saveAndLeave.hidden) {
       const labels = [title, saveAndLeave, discard];

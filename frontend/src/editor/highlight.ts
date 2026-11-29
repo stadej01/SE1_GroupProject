@@ -8,24 +8,22 @@ const heading = new RegExp("^\\s*#\\s+(" + identifier + ")\\s*$", "u");
 const nodeDirective = new RegExp("^\\s*<!--\\s*(start|end):\\s*(" + identifier + ")\\s*-->\\s*$", "u");
 const target = new RegExp("^\\s*(" + identifier + ")", "u");
 
-/** Offsets always refer to the original line, including indentation and trailing comments. */
 export function analyzeLine(text: string) {
   const tokens: Token[] = [];
   const regions: Region[] = [];
-  let nodeId = "", reference = "", speaker = "";
+  let nodeId = "", reference = "", speaker = "", condition = "";
   let choice: Span | undefined;
+  const field = /^\s*@([a-z_][a-z_0-9]*)\s*:/i.exec(text)?.[1] ?? "";
   const token = (start: number, end: number, color: string) => tokens.push({ start, end, color });
   const region = (start: number, end: number, kind: MatchKind) => regions.push({ start, end, kind });
   const directive = nodeDirective.exec(text);
   if (directive) {
     const declaredNode = directive[2];
-    // A start directive is an entry reference. An end directive only marks its node.
     if (directive[1] === "start") reference = declaredNode;
     const at = text.indexOf(declaredNode, text.indexOf(":") + 1);
     token(0, at, "comment"); token(at, at + declaredNode.length, "node"); token(at + declaredNode.length, text.length, "comment");
     region(at, at + declaredNode.length, "Nodes");
   } else {
-    // Metadata and #line comments can follow any instruction or speech.
     let afterQuote = 0;
     const h = heading.exec(text);
     const speech = /^(\s*)([\p{L}\p{N}_][\p{L}\p{N}_ ]*?):\s+/u.exec(text);
@@ -43,6 +41,7 @@ export function analyzeLine(text: string) {
       let at = instruction[0].length;
       if (bullet) token(space.length, space.length + 1, "variable");
       if (command) {
+        condition = /^\[if\s+([^\]]+)\]/.exec(command)?.[1].trim() ?? "";
         const offset = space.length + bullet.length;
         region(offset, offset + command.trimEnd().length, "Variables");
         for (const m of command.matchAll(/\b(?:if|set|true|false)\b|[\p{L}_][\p{L}\p{N}_]*|\d+(?:\.\d+)?|[=!<>+*/-]+/gu)) {
@@ -79,14 +78,13 @@ export function analyzeLine(text: string) {
       token(at, at + m[0].length, "comment");
     }
   }
-  return { tokens, regions, nodeId, reference, speaker, choice, declaredNode: directive?.[2] };
+  return { tokens, regions, nodeId, reference, speaker, choice, condition, field, declaredNode: directive?.[2] };
 }
 
 export function classify(regions: Region[], start: number, end: number): MatchKind {
   return regions.find(r => start >= r.start && end <= r.end)?.kind ?? "Dialogue";
 }
 
-/** Split onto token and match boundaries without interpreting dialogue as HTML. */
 export function paintedSegments(text: string, hits: Span[], current: Span | null, syntax = true, from = 0, to = text.length) {
   const tokens = syntax ? analyzeLine(text).tokens : [];
   const points = new Set([from, to]);

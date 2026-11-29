@@ -1,14 +1,14 @@
-/* Editor search and the shared GitHub Light palette. */
 #editor { --secondary: #5d6e82; --control-border: #8796a6; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 #editor :where(button:not(.primary)), #editor .toolbar-menu summary, #editor .toolbar-panel :is(select, input[list]), #editor .node-edit-panel :is(input, textarea) { border-color: var(--control-border); }
-#editor :is(.save-status, .source-footer, .graph-footer, .line-numbers, .dlg-node__category) { color: var(--secondary); }
+#editor :is(.save-status, .source-footer, .graph-footer, .line-numbers) { color: var(--secondary); }
 #editor .save-status[data-error=true] { color: #a23745; }
 #editor .app-header { gap: 12px; }
 #editor .back-link { border-color: transparent; }
 #editor #parse-button { position: relative; color: #30485f; background: white; }
 #parse-button[data-pending]::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; background: #c68400; border: 2px solid white; border-radius: 50%; }
 #editor .actions button, #editor .back-link { min-height: 32px; }
-#find-dialogue { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; }
+#find-dialogue { position: relative; display: grid; place-items: center; width: 32px; height: 32px; margin-right: 12px; padding: 0; }
+#find-dialogue::after { content: ""; position: absolute; right: -12px; height: 24px; width: 1px; background: #dfe5eb; }
 #editor #find-dialogue[aria-pressed=true], #editor .search-case[aria-pressed=true] { background: #e8f1fb; border-color: #245c9a; color: #245c9a; }
 .save-status { display: inline-flex; align-items: center; gap: 6px; margin: 0 4px; }
 .save-status::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #2f7d52; }
@@ -20,8 +20,13 @@
 .account-details { display: grid; gap: 2px; padding: 8px 8px 10px; border-bottom: 1px solid #eef2f6; margin-bottom: 6px; overflow-wrap: anywhere; font-size: 13px; }
 .account-details span { color: var(--secondary); font-size: 12px; }
 #editor #logout-form button, #editor #leave-discard, #editor #delete-graph-selection { color: #a52635; border-color: #d98894; }
-#logout-form button { width: 100%; height: 34px; }
+#logout-form button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 34px; }
 #leave-discard { margin-right: 0; }
+#leave-dialog[data-logout]:not(:has(#leave-save[hidden])) { width: min(440px,calc(100vw - 32px)); padding: 22px 22px 18px; }
+#leave-dialog[data-logout]:not(:has(#leave-save[hidden])) #leave-dialog-help { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+#leave-dialog[data-logout] .leave-dialog-actions { margin-top: 28px; }
+#leave-dialog[data-logout] .leave-dialog-actions button { height: 34px; }
+#leave-dialog[data-logout] #leave-cancel { margin-right: auto; }
 #editor .graph-edit-toolbar { width: 100%; }
 #delete-graph-selection { display: grid; place-items: center; margin-left: auto; width: 28px; height: 28px; padding: 0; }
 #editor #delete-graph-selection:disabled { opacity: 1; color: #a9b4c0; border-color: #c9d4df; cursor: default; }
@@ -31,6 +36,7 @@
 @media (min-width: 901px) {
   #editor { --rail-width: 340px; }
   .workspace:has(#dialogue-search:not([hidden])) { grid-template-columns: var(--source-panel-width, 38%) 1px minmax(0,1fr) var(--rail-width); }
+  #editor:has(#dialogue-search:not([hidden])) .node-edit-panel { right: calc(var(--rail-width) + 12px); }
 }
 @media (min-width: 901px) and (max-width: 1360px) {
   #editor { --rail-width: 316px; }
@@ -73,18 +79,20 @@
 .choice-snippet > * { overflow: hidden; text-overflow: ellipsis; }
 .choice-snippet > mark { flex: none; max-width: 100%; }
 .choice-before { direction: rtl; }
-/* Ellipsize the leading context on the left, keeping its last space next to the match. */
 .choice-before bdi:dir(ltr)::after { content: "\200e"; }
 .snippet.code { font: 12px/17px var(--mono); }
 .search-location { align-self: center; color: var(--secondary); font: 11px var(--mono); }
 .search-result[aria-current=true] .search-location { color: #245c9a; font-weight: 700; }
+.search-location [role=img] { color: #9a6700; }
 .search-owner { grid-column: 1 / -1; color: var(--secondary); font-size: 11px; }
-#markdown-source { position: relative; z-index: 1; color: transparent; caret-color: #1f2328; padding-right: 16px; }
+
+#markdown-source { position: relative; z-index: 1; color: transparent; caret-color: #1f2328; padding-left: 0; padding-right: 16px; }
 #markdown-source::selection { color: transparent; background: #97bdf578; }
 .source-editor { padding-right: 10px; background: #fbfcfd; }
 #markdown-source, #line-numbers { font: 12px/22px var(--mono); padding-block: 10px; }
-#markdown-source { padding-left: 0; }
-#line-numbers { background: #fbfcfd; border-right: 0; }
+#line-numbers { padding-inline: 0; background: #fbfcfd; border-right: 0; }
+#line-numbers span { display: block; padding-inline: 5px 10px; }
+#line-numbers .current-line { background: #eef3f9; color: #245c9a; font-weight: 700; }
 .search-highlight { position: absolute; top: 0; overflow: hidden; pointer-events: none; }
 .search-highlight > div { min-width: 100%; width: max-content; padding: 10px 0; white-space: pre; color: #1f2328; font: 12px/22px var(--mono); tab-size: 4; }
 .search-highlight > div > div { min-height: 22px; padding-right: 16px; }
@@ -99,10 +107,12 @@
 mark { color: inherit; }
 #editor mark { border-radius: 2px; background: #fde9a6; }
 #editor mark.current { background: #f5b800; box-shadow: 0 0 0 1px #9c7400; color: #1f2328; }
+
 .dlg-node { position: relative; border: 1px solid #b6c2cf; border-left-width: 4px; border-radius: 8px; box-shadow: 0 1px 2px #202c3914; }
 .dlg-node__id { background: none; color: #202c39; padding: 0; }
 .dlg-node__line strong { color: #6639ba; }
 .dlg-node__preview { color: #1f2328; }
+.dlg-node__start { position: absolute; left: 0; bottom: calc(100% + 2px); border: 1px solid #8cc8a4; }
 .dlg-node.search-node { border-color: #245c9a; box-shadow: 0 0 0 3px #bcd6f2; }
 .dlg-node.selected-node { border-top-color: #f5b800; border-bottom-color: #f5b800; border-right-color: #f5b800; box-shadow: 0 0 0 3px #f5c542, 0 0 0 5px #f5c54247; }
 .dlg-node.search-dim { opacity: .65; } .dlg-node.hover-fade { opacity: .45; } .dlg-node.hover-node { opacity: 1; outline: 1px solid #245c9a; }
@@ -116,30 +126,12 @@ mark { color: inherit; }
 .dlg-edge-label.has-match { border-color: #d9a400; }
 .dlg-edge-label.incoming { border-color: #245c9a; color: #245c9a; box-shadow: 0 0 0 2px #d6e6f8; }
 .dlg-edge-label.faded { opacity: .35; }
+.dlg-edge-label.search-dim { opacity: .65; }
 .dlg-canvas .react-flow__controls { overflow: hidden; border: 1px solid #8796a6; border-radius: 6px; }
 .dlg-canvas .react-flow__controls-button { width: 28px; height: 28px; }
 .dlg-canvas .fit-matches { color: #8a5a00; }
+
 @media (max-width: 900px) {
   #dialogue-search { border-bottom: 1px solid #d6dfe7; }
   .search-panel { height: auto; max-height: 40vh; min-height: 0; }
-}
-
-
-#find-dialogue { margin-right: 12px; position: relative; }
-#find-dialogue::after { content: ""; position: absolute; right: -12px; height: 24px; width: 1px; background: #dfe5eb; }
-#logout-form button { display: flex; align-items: center; justify-content: center; gap: 8px; }
-#leave-dialog[data-logout]:not(:has(#leave-save[hidden])) { width: min(440px,calc(100vw - 32px)); padding: 22px 22px 18px; }
-#leave-dialog[data-logout]:not(:has(#leave-save[hidden])) #leave-dialog-help { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
-#leave-dialog[data-logout] .leave-dialog-actions { margin-top: 28px; }
-#leave-dialog[data-logout] .leave-dialog-actions button { height: 34px; }
-#leave-dialog[data-logout] #leave-cancel { margin-right: auto; }
-#line-numbers { padding-inline: 0; }
-#line-numbers span { display: block; padding-inline: 5px 10px; }
-#line-numbers .current-line { background: #eef3f9; color: #245c9a; font-weight: 700; }
-.dlg-node__start { position: absolute; left: 0; bottom: calc(100% + 2px); border: 1px solid #8cc8a4; }
-.dlg-edge-label.search-dim { opacity: .65; }
-.search-location [role=img] { color: #9a6700; }
-
-@media (min-width: 901px) {
-  #editor:has(#dialogue-search:not([hidden])) .node-edit-panel { right: calc(var(--rail-width) + 12px); }
 }

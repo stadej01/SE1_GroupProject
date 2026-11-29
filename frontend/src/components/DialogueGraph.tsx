@@ -1,4 +1,3 @@
-
 import { useMemo, useState, useCallback, useEffect, useRef } from "react";
 
 import {
@@ -26,11 +25,12 @@ import type {
   GraphEdge,
 } from "../graph/contract";
 
-import { NODE_H, NODE_W, type Box, toFlow } from "../graph/toFlow";
-import type { SearchMatch, SearchSelection } from "../editor/search";
+import { EDGE_STYLE, NODE_H, NODE_W, type Box, toFlow } from "../graph/toFlow";
+import { referenceCounts, type SearchSelection } from "../editor/search";
+import { searchOnGraph } from "../editor/graphSearch";
 import { SearchMatchContext, DialogueNode } from "./DialogueNode";
 import { analyzeLine } from "../editor/highlight";
-import { PaintedText } from "../editor/SearchSidebar";
+import { PaintedText } from "../editor/PaintedText";
 import { graphBounds, labelSpots, placeLabels } from "../graph/labels";
 import { EdgeLabelContext } from "./edgeLabels";
 import { LabeledEdge } from "./LabeledEdge";
@@ -45,7 +45,6 @@ const edgeTypes = { default: LabeledEdge, loop: LoopEdge };
 interface Props {
   graph: Graph;
   selection: SearchSelection;
-  references: Map<string, number>;
   graphMarkdown: string;
   findReferences(id: string): void;
   savedPositions?: Map<string, { x: number; y: number }>;
@@ -83,7 +82,6 @@ const MAX_ZOOM = 2;
 // Keep the first view clear of the legend in the bottom-right corner.
 const FIT_PADDING = { top: "6%", right: "5%", bottom: "72px", left: "5%" } as const;
 
-/** Where each shown label sits along its link, and the area fitting the view must show. */
 function labelLayout(nodes: Node[], edges: Edge[], vertical: boolean, rotated: boolean, currentChoice?: string) {
   const boxes = new Map<string, Box>(nodes.map(node => [node.id, {
     x: node.position.x,
@@ -106,7 +104,12 @@ function labelLayout(nodes: Node[], edges: Edge[], vertical: boolean, rotated: b
 
 const FIT_ICON = "M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z";
 
-// At native scale the card body is 12 px and its highlighted code rows are 11 px.
+const LEGEND = [
+  ["Player choice", EDGE_STYLE.choice],
+  ["Jump (ends the node)", EDGE_STYLE.jump],
+  ["Jump (mid-dialogue)", EDGE_STYLE.midJump],
+] as const;
+
 const SEARCH_MIN_ZOOM = 1;
 
 function GraphControls({ bounds, ids, selection }: { bounds: Box; ids: string[]; selection: SearchSelection }) {
@@ -114,7 +117,6 @@ function GraphControls({ bounds, ids, selection }: { bounds: Box; ids: string[];
   const width = useStore(s => s.width);
   const height = useStore(s => s.height);
   const nodeId = selection.current?.inGraph ? selection.current.node : null;
-  // Search can add a code row. Center using the updated card height as soon as it is measured.
   const nodeHeight = useStore(s => nodeId ? s.nodeLookup.get(nodeId)?.measured.height : undefined);
   const { setViewport, getNodesBounds, getViewport } = useReactFlow();
   const latest = useRef(bounds);
@@ -153,7 +155,6 @@ function GraphControls({ bounds, ids, selection }: { bounds: Box; ids: string[];
   </Controls>;
 }
 
-/** Keep unapplied edits visible when the inspector occupies part of the canvas. */
 function searchViewport(width: number, height: number, box: Box): Box {
   const graph = document.getElementById("graph-root")!.getBoundingClientRect();
   const inspector = document.querySelector(".node-edit-panel:not([hidden])")?.getBoundingClientRect();
@@ -167,7 +168,7 @@ function searchViewport(width: number, height: number, box: Box): Box {
 export function DialogueGraph({
   graph,
   savedPositions,
-  selection, references, graphMarkdown, findReferences,
+  selection, graphMarkdown, findReferences,
   onSelectNode,
   onMoveNode,
   onEditNode,
@@ -179,13 +180,10 @@ export function DialogueGraph({
   onPaneClick,
 }: Props) {
 
-  const { current: searchMatch, hits: searchHits } = selection;
-
   // Convert the graph data into React Flow nodes and edges.
   const { nodes, edges } = useMemo(
     () => {
       const flow = toFlow(graph, savedPositions, vertical, rotateLabels);
-      // Let React Flow measure cards again when a search adds a row inside one.
       return { ...flow, nodes: flow.nodes.map(node => ({ ...node, style: { width: node.style.width } })) };
     },
     [graph, savedPositions, vertical, rotateLabels]
@@ -241,50 +239,16 @@ export function DialogueGraph({
 
   const [hovering, setHovering] = useState<string | null>(null);
   const sources = useMemo(() => new Set(graph.edges.filter(e => e.target === hovering).map(e => e.source)), [graph, hovering]);
-  const graphOnly = useMemo(() => new Set(searchHits.filter(h => h.line === null).map(h => h.node)), [searchHits]);
-  const byNode = useMemo(() => {
-    const result = new Map<string, SearchMatch[]>();
-    for (const hit of searchHits) {
-      if (!hit.inGraph || !hit.node) continue;
-      const h = hit.graphVersion ?? hit;
-      const items = result.get(h.node);
-      if (items) items.push(h); else result.set(h.node, [h]);
-    }
-    return result;
-  }, [searchHits]);
-  const current = searchMatch?.inGraph ? searchMatch.graphVersion ?? searchMatch : null;
-  // Pair choice lines with their actual edges even when unapplied source offsets have shifted.
-  const choiceLines = useMemo(() => {
-    const result = new Map<string, number>();
-    const buckets = new Map<string, GraphEdge[]>();
-    for (const edge of graph.edges) {
-      if (edge.kind !== "choice") continue;
-      const key = JSON.stringify([edge.source, edge.target, edge.label, edge.condition || ""]);
-      const bucket = buckets.get(key);
-      if (bucket) bucket.push(edge); else buckets.set(key, [edge]);
-    }
-    let owner = "";
-    for (const [i, line] of graphMarkdown.split("\n").entries()) {
-      const info = analyzeLine(line);
-      if (info.nodeId) owner = info.nodeId;
-      if (!info.choice) continue;
-      const cond = /^\s*\*\s*\[if\s+([^\]]+)\]/.exec(line)?.[1].trim() ?? "";
-      const key = JSON.stringify([owner, info.reference, line.slice(info.choice.start, info.choice.end), cond]);
-      const edge = buckets.get(key)?.shift();
-      if (edge) result.set(edge.id, i + 1);
-    }
-    return result;
-  }, [graph, graphMarkdown]);
-
-  const currentChoice = current?.kind === "Choices"
-    ? [...choiceLines].find(([, line]) => line === current.graphLine)?.[0] : undefined;
-  const { steps, bounds } = useMemo(() => labelLayout(liveNodes, liveEdges, vertical, rotateLabels, currentChoice),
-    [liveNodes, liveEdges, vertical, rotateLabels, currentChoice]);
+  const references = useMemo(() => referenceCounts(graphMarkdown), [graphMarkdown]);
+  const { byNode, byEdge, current, currentEdge, graphOnly } = useMemo(
+    () => searchOnGraph(selection, graph, graphMarkdown), [selection, graph, graphMarkdown]);
+  const { steps, bounds } = useMemo(() => labelLayout(liveNodes, liveEdges, vertical, rotateLabels, currentEdge),
+    [liveNodes, liveEdges, vertical, rotateLabels, currentEdge]);
 
   const displayedEdges = liveEdges.map(edge => {
     const incoming = hovering && edge.target === hovering;
     const state = hovering ? (incoming ? "incoming" : "faded") : "";
-    const hits = byNode.get(edge.source)?.filter(h => h.kind === "Choices" && h.graphLine === choiceLines.get(edge.id)) ?? [];
+    const hits = byEdge.get(edge.id) ?? [];
     let label = edge.label;
     if (hits.length && typeof label === "string") {
       const text = hits[0].text;
@@ -358,7 +322,7 @@ export function DialogueGraph({
         multiSelectionKeyCode="Shift"
         selectionKeyCode="Shift"
 
-        minZoom={0.1}
+        minZoom={MIN_ZOOM}
 
         key={`${graph.snapshot_id}-${vertical}-${rotateLabels}`}
       >
@@ -375,49 +339,14 @@ export function DialogueGraph({
       )}
 
       <div className="dlg-legend" aria-label="Edge legend">
-        <span className="dlg-legend__item">
-          <svg width="28" height="8" aria-hidden>
-            <line
-              x1="0"
-              y1="4"
-              x2="28"
-              y2="4"
-              stroke="#344454"
-              strokeWidth="1.6"
-            />
-          </svg>
-          <span>Player choice</span>
-        </span>
-
-        <span className="dlg-legend__item">
-          <svg width="28" height="8" aria-hidden>
-            <line
-              x1="0"
-              y1="4"
-              x2="28"
-              y2="4"
-              stroke="#b7791f"
-              strokeWidth="2.6"
-            />
-          </svg>
-          <span>Jump (ends the node)</span>
-        </span>
-
-        <span className="dlg-legend__item">
-          <svg width="28" height="8" aria-hidden>
-            <line
-              x1="0"
-              y1="4"
-              x2="28"
-              y2="4"
-              stroke="#b7791f"
-              strokeWidth="2.6"
-              strokeDasharray="2 5"
-              strokeLinecap="round"
-            />
-          </svg>
-          <span>Jump (mid-dialogue)</span>
-        </span>
+        {LEGEND.map(([label, style]) => (
+          <span className="dlg-legend__item" key={label}>
+            <svg width="28" height="8" aria-hidden>
+              <line x1="0" y1="4" x2="28" y2="4" {...style} />
+            </svg>
+            <span>{label}</span>
+          </span>
+        ))}
       </div>
 
       {graph.diagnostics.length > 0 && (

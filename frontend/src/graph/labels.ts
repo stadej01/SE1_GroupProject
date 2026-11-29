@@ -1,22 +1,12 @@
-/**
- * Where each connection's text sits. Every label starts at the middle of its link and
- * moves along it until it covers no node and no other label, so text from links that
- * leave one node side by side does not pile up in one spot.
- *
- * Pure functions, like toFlow.ts, so they run under `node --test` without a browser.
- */
-
 import { loopClearance, loopPath, verticalLoopPath, type Box } from "./toFlow";
 
 export interface Point { x: number; y: number }
 
-// React Flow's default bezier (curvature 0.25), so a label lands on the drawn line.
 const CURVATURE = 0.25;
 function controlOffset(distance: number): number {
   return distance >= 0 ? 0.5 * distance : CURVATURE * 25 * Math.sqrt(-distance);
 }
 
-/** The point at `t` (0 to 1) on a link from a source handle to a target handle. */
 export function bezierPoint(sx: number, sy: number, tx: number, ty: number, vertical: boolean, t: number): Point {
   const [c1x, c1y, c2x, c2y] = vertical
     ? [sx, sy + controlOffset(ty - sy), tx, ty - controlOffset(ty - sy)]
@@ -28,18 +18,14 @@ export function bezierPoint(sx: number, sy: number, tx: number, ty: number, vert
   };
 }
 
-/** The point at `t` along a loop's long run, the segment between its third and fourth corners. */
 export function alongRun(points: readonly (readonly [number, number])[], t: number): Point {
   const [[x1, y1], [x2, y2]] = [points[2], points[3]];
   return { x: x1 + (x2 - x1) * t, y: y1 + (y2 - y1) * t };
 }
 
-// Matches .dlg-edge-label: 11px text, wrapped at labelMaxWidth().
 export const LABEL_MAX_WIDTH = 180;
-/** Narrow enough to sit in the 120px gap between columns, or between rows when turned. */
 export const NARROW_LABEL_WIDTH = 108;
 
-/** How wide a label may grow before it wraps. Only a vertical layout's flat labels have room for more. */
 export function labelMaxWidth(vertical: boolean, rotated: boolean): number {
   return vertical && !rotated ? LABEL_MAX_WIDTH : NARROW_LABEL_WIDTH;
 }
@@ -47,7 +33,6 @@ const CHAR_WIDTH = 6;
 const LINE_HEIGHT = 14.5;
 const PAD_X = 14;
 const PAD_Y = 6;
-/** Gap between a loop's line and a label set beside it. */
 export const BESIDE_GAP = 6;
 
 export function labelSize(text: string, rotated = false, maxWidth = LABEL_MAX_WIDTH): { width: number; height: number } {
@@ -67,10 +52,6 @@ export function labelSize(text: string, rotated = false, maxWidth = LABEL_MAX_WI
   return rotated ? { width: height, height: width } : { width, height };
 }
 
-/**
- * Steps tried in order: the middle first, then outward toward both ends. Fine steps,
- * because a label as wide as a column gap fits it only near the gap's centre.
- */
 export const LABEL_STEPS = [0.5, ...Array.from({ length: 11 }, (_, i) => (i + 1) * 0.04).flatMap(d => [0.5 - d, 0.5 + d])]
   .map(step => Math.round(step * 100) / 100);
 
@@ -81,7 +62,6 @@ export interface LabelSpot {
   text: string;
   rotated: boolean;
   maxWidth: number;
-  /** Set right of a vertical line instead of centred on it. */
   beside: boolean;
   at: (t: number) => Point;
 }
@@ -98,8 +78,6 @@ function overlap(a: Box, b: Box, pad: number): number {
   return w > 0 && h > 0 ? w * h : 0;
 }
 
-// Nodes and already placed labels only compete with a label in their neighbourhood.
-// Keep the same placement rules while dragging a large graph.
 function collisionIndex() {
   const cells = new Map<string, Box[]>();
   const cellSize = 256;
@@ -126,7 +104,6 @@ function collisionIndex() {
   };
 }
 
-/** Choose the clearest point along each link, giving already placed labels priority. */
 export function placeLabels(nodes: Box[], spots: LabelSpot[], currentChoice?: string): Map<string, number> {
   const obstacles = collisionIndex();
   for (const node of nodes) obstacles.add(node);
@@ -136,7 +113,6 @@ export function placeLabels(nodes: Box[], spots: LabelSpot[], currentChoice?: st
     let best = LABEL_STEPS[0];
     let bestBox = labelBox(spot, spot.at(best));
     let bestScore = Infinity;
-    // When search centers the source card, keep its highlighted choice nearby.
     for (const step of spot.id === currentChoice ? SOURCE_FIRST_STEPS : LABEL_STEPS) {
       const box = labelBox(spot, spot.at(step));
       const score = obstacles.score(box, 4) + placed.score(box, 2);
@@ -155,7 +131,6 @@ export function placeLabels(nodes: Box[], spots: LabelSpot[], currentChoice?: st
 
 export interface LabelledLink { id: string; source: string; target: string; loop: boolean; lane: number; label: string }
 
-// Links leave a node's right side for the next one's left side, or bottom to top when vertical.
 function handles(s: Box, t: Box, vertical: boolean): [number, number, number, number] {
   return vertical
     ? [s.x + s.width / 2, s.y + s.height, t.x + t.width / 2, t.y]
@@ -169,10 +144,6 @@ function loopCorners(all: Box[], link: LabelledLink, s: Box, t: Box, vertical: b
     : loopPath(sx, sy, tx, ty, loopClearance(all, tx, sx, link.lane), link.lane)).points;
 }
 
-/**
- * The labels to place. Loops run through open space, so the links between nodes come
- * first and choose their spots before the loops do.
- */
 export function labelSpots(boxes: Map<string, Box>, links: LabelledLink[], vertical: boolean, rotated: boolean): LabelSpot[] {
   const all = [...boxes.values()];
   const maxWidth = labelMaxWidth(vertical, rotated);
@@ -193,10 +164,6 @@ export function labelSpots(boxes: Map<string, Box>, links: LabelledLink[], verti
   return [...between, ...loops];
 }
 
-/**
- * What fitting the view must show: every node, the loops that run outside them, and
- * every label where it was placed. React Flow's own fit looks at nodes only.
- */
 export function graphBounds(
   boxes: Map<string, Box>, links: LabelledLink[], vertical: boolean, spots: LabelSpot[], steps: Map<string, number>,
 ): Box {

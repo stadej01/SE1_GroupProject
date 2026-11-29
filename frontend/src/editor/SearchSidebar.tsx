@@ -1,14 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { groupMatches, searchDialogue, snippetWindow, type SearchMatch } from "./search";
-import { paintedSegments, type MatchKind, type Span } from "./highlight";
-
-export function PaintedText({ text, hits, current, syntax = false, from, to }: {
-  text: string; hits: Span[]; current: Span | null; syntax?: boolean; from?: number; to?: number;
-}) {
-  return <>{paintedSegments(text, hits, current, syntax, from, to).map((p, i) => p.hit
-    ? <mark key={i} className={p.current ? "current" : p.color}>{p.text}</mark>
-    : <span key={i} className={p.color || undefined}>{p.text}</span>)}</>;
-}
+import { groupMatches, indexOfMatch, rowKey, searchDialogue, snippetWindow, type SearchMatch } from "./search";
+import type { MatchKind } from "./highlight";
+import { PaintedText } from "./PaintedText";
+import { SearchIcon } from "./SearchIcon";
 
 function ChoiceSnippet({ hit, hits, current, from, to }: {
   hit: SearchMatch; hits: SearchMatch[]; current: SearchMatch | null; from: number; to: number;
@@ -18,18 +12,6 @@ function ChoiceSnippet({ hit, hits, current, from, to }: {
     <mark className={current ? "current" : undefined}>{hit.text.slice(hit.start, hit.end)}</mark>
     <span className="choice-after"><PaintedText text={hit.text} hits={hits} current={current} from={hit.end} to={to}/></span>
   </span>;
-}
-
-const symbols = {
-  Dialogue: "M21 14a2 2 0 0 1-2 2H9l-5 4V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z",
-  Choices: "M5 4v11a3 3 0 0 0 3 3h10m-4-4 4 4-4 4M5 7h13m-4-4 4 4-4 4",
-  Variables: "M9 3H7c-2 0-2 2-2 4v2c0 2-1 3-3 3 2 0 3 1 3 3v2c0 2 0 4 2 4h2m6-18h2c2 0 2 2 2 4v2c0 2 1 3 3 3-2 0-3 1-3 3v2c0 2 0 4-2 4h-2",
-  Nodes: "M5 5h14v14H5z", graph: "M3 3h6v6H3zM15 15h6v6h-6zM6 9v9h9",
-  find: "M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0", close: "m6 6 12 12M18 6 6 18",
-  up: "m6 14 6-6 6 6", down: "m6 9 6 6 6-6", refs: "M2 12h13m-5-5 5 5-5 5m9-13v16",
-};
-export function SearchIcon({ name }: { name: keyof typeof symbols }) {
-  return <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={symbols[name]} /></svg>;
 }
 
 interface Props {
@@ -47,11 +29,7 @@ export function SearchSidebar({ open, source, pending, initialQuery, paused, onR
   const row = useRef<HTMLButtonElement>(null);
   const groups = useMemo(() => groupMatches(searchDialogue(source, pending, open ? query : "", matchCase)), [source, pending, query, open, matchCase]);
   const hits = useMemo(() => groups.flatMap(g => g.matches), [groups]);
-  const same = (h: SearchMatch) => h.node === picked?.node && h.start === picked.start && h.text === picked.text;
-  let index = picked ? hits.findIndex(h => same(h) && h.line === picked.line && h.graphLine === picked.graphLine) : -1;
-  if (index < 0 && picked?.line === null) index = hits.findIndex(h => same(h) && h.line === picked.graphLine);
-  if (index < 0 && picked) index = hits.findIndex(same);
-  index = Math.max(index, 0);
+  const index = indexOfMatch(hits, picked);
   const active = hits[index] ?? null;
 
   useLayoutEffect(() => { if (open) { field.current?.focus(); field.current?.select(); } }, [open]);
@@ -100,7 +78,7 @@ export function SearchSidebar({ open, source, pending, initialQuery, paused, onR
           const h = current ?? matches[0];
           const code = kind === "Variables" || kind === "Nodes";
           const w = snippetWindow(h, kind === "Choices" ? h.text.length : undefined);
-          return <button className="search-result" key={h.line ?? "g" + h.graphLine} ref={current ? row : undefined}
+          return <button className="search-result" key={rowKey(h)} ref={current ? row : undefined}
             aria-current={current ? "true" : undefined} onClick={() => select(matches[0])}>
             {kind === "Choices" ? <ChoiceSnippet hit={h} hits={matches} current={current} from={w.from} to={w.to}/> :
               <span className={code ? "snippet code" : "snippet"}>{w.prefix && "…"}<PaintedText text={h.text} hits={matches} current={current} syntax={code} {...w}/>{w.suffix && "…"}</span>}

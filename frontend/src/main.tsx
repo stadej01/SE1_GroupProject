@@ -1,6 +1,5 @@
-import { SearchSidebar } from "./editor/SearchSidebar";
-import { referenceCounts, matchLocation, type SearchMatch, type SearchSelection } from "./editor/search";
-import { mountSearchHighlight } from "./editor/searchHighlight";
+import { matchLocation, type SearchSelection } from "./editor/search";
+import { mountSearch } from "./editor/searchController";
 import "vite/modulepreload-polyfill";
 import { createRoot } from "react-dom/client";
 import type { Diagnostic, DialogueGraph as Graph, GraphNode, GraphEdge } from "./graph/contract";
@@ -76,36 +75,16 @@ logoutForm?.addEventListener("submit", () => {
 const root = createRoot(element("graph-root"));
 const searchTrigger = element<HTMLButtonElement>("find-dialogue");
 const searchPanel = element("dialogue-search");
-const searchRoot = createRoot(searchPanel);
-const highlightSearch = mountSearchHighlight(source, lineNumbers);
-let searchSelection: SearchSelection = { current: null, hits: [] };
-let searchPaused = false;
-let searchRequest = 0;
-let initialQuery = "";
-let countedSource: string | null = null;
-let references = new Map<string, number>();
-function findReferences(id: string) {
-  initialQuery = id;
-  searchRequest++;
-  openSearch();
-}
-function resumeSearch() {
-  if (!searchPaused) return;
-  searchPaused = false;
-  refreshSearch();
-}
-function pauseSearch() {
-  if (searchPanel.hidden || searchPaused) return;
-  searchPaused = true;
-  refreshSearch();
-}
+const search = mountSearch({
+  trigger: searchTrigger, panel: searchPanel, source, gutter: lineNumbers,
+  pendingMarkdown: () => editingGraph ? pendingMarkdown : null,
+  onOpen: () => accountMenu?.hidePopover(),
+  onSelect: revealSearchMatch,
+});
 
-function revealSearchMatch(hit: SearchMatch | null, hits: SearchMatch[]) {
-  searchSelection = { current: hit, hits };
-  // A clean node form can yield to the result. Keep any unapplied form values intact.
+function revealSearchMatch({ current: hit }: SearchSelection) {
   if (hit && !hasUnappliedNodeEdits()) nodePanel.hidden = true;
   if (hit) clearLineMark();
-  highlightSearch(hit, hits);
   refreshDeleteButton();
   if (hit) selection.textContent = [matchLocation(hit), hit.node].filter(Boolean).join(" · ");
   else if (!markedLines) updatePosition();
@@ -114,30 +93,8 @@ function revealSearchMatch(hit: SearchMatch | null, hits: SearchMatch[]) {
 
 function refreshSearch() {
   parseButton.toggleAttribute("data-pending", pendingMarkdown !== null);
-  searchRoot.render(<SearchSidebar key={searchRequest} initialQuery={initialQuery} open={!searchPanel.hidden} source={source.value}
-    paused={searchPaused} onResume={resumeSearch} pending={editingGraph ? pendingMarkdown : null} onClose={closeSearch} onReveal={revealSearchMatch} />);
+  search.refresh();
 }
-
-function closeSearch() {
-  searchPanel.hidden = true;
-  searchTrigger.setAttribute("aria-expanded", "false");
-  searchTrigger.setAttribute("aria-pressed", "false");
-  refreshSearch();
-  searchTrigger.focus();
-}
-
-function openSearch() {
-  accountMenu?.hidePopover();
-  searchPaused = false;
-  searchPanel.hidden = false;
-  searchTrigger.setAttribute("aria-expanded", "true");
-  searchTrigger.setAttribute("aria-pressed", "true");
-  refreshSearch();
-  const field = searchPanel.querySelector("input");
-  field?.focus();
-  field?.select();
-}
-searchTrigger.addEventListener("click", () => searchPanel.hidden ? openSearch() : closeSearch());
 const positions = new Map<string, { x: number; y: number }>();
 let revision = Number(app.dataset.revision);
 let savedSource = source.value;
@@ -272,10 +229,8 @@ function graphChanged(message: string) {
 function renderGraph() {
   refreshConnectionOptions();
   if (!editingGraph) return;
-  const graphMarkdown = pendingMarkdown ?? source.value;
-  if (graphMarkdown !== countedSource) { references = referenceCounts(graphMarkdown); countedSource = graphMarkdown; }
   root.render(<EditingNodeContext.Provider value={nodePanel.hidden ? null : selectedNodeId}><DialogueGraph key={graphRenderVersion + (verticalLayout ? 100000 : 0) + (rotateLabels ? 200000 : 0)} graph={editingGraph} savedPositions={positions}
-  selection={searchSelection} references={references} graphMarkdown={graphMarkdown} findReferences={findReferences} vertical={verticalLayout} rotateLabels={rotateLabels}
+  selection={search.selection} graphMarkdown={pendingMarkdown ?? source.value} findReferences={search.open} vertical={verticalLayout} rotateLabels={rotateLabels}
   onSelectEdge={selectEdge}
   onSelectionChange={(nodes, edges) => {
     selectedNodeIds = new Set(nodes);
@@ -296,12 +251,11 @@ function renderGraph() {
     }} /></EditingNodeContext.Provider>);
 }
 
-// Shift-click selects without opening node details, but still returns control to the graph.
 element("graph-root").addEventListener("pointerdown", event => {
-  if (event.shiftKey && event.target instanceof Element && event.target.closest(".react-flow__node, .react-flow__edge")) pauseSearch();
+  if (event.shiftKey && event.target instanceof Element && event.target.closest(".react-flow__node, .react-flow__edge")) search.pause();
 }, true);
 function selectEdge(edge: GraphEdge) {
-  pauseSearch();
+  search.pause();
   const selector = toolbar.querySelector<HTMLSelectElement>("#connection-delete");
   if (selector) selector.value = edge.id;
   if (!pendingMarkdown && graphSource === source.value && edge.source_line > 0) markLines(edge.source_line);
@@ -322,7 +276,7 @@ function deleteConnection() {
 
 
 function deleteGraphSelection() {
-  if (searchSelection.current) return;
+  if (search.selection.current) return;
   if (!editingGraph || graphSource !== source.value) {
     window.alert("Parse valid Markdown before deleting.");
     return;
@@ -473,7 +427,7 @@ function selectNode(node: GraphNode) {
   // A source span belongs only to the exact snapshot that produced this graph.
   if (graphSource !== source.value) return;
   if (warnAboutUnappliedEdits()) return;
-  pauseSearch();
+  search.pause();
   selectedNode = node;
   selectedNodeId = node.id;
   if (node.source_line > 0 && !pendingMarkdown) markLines(node.source_line, node.source_end_line, node.id);
@@ -726,7 +680,7 @@ source.addEventListener("input", () => {
 });
 source.addEventListener("scroll", () => { lineNumbers.scrollTop = source.scrollTop; positionLineMark(); });
 source.addEventListener("selectionchange", () => { if (document.activeElement === source) updatePosition(); });
-source.addEventListener("focus", () => { pauseSearch(); clearLineMark(); });
+source.addEventListener("focus", () => { search.pause(); clearLineMark(); });
 parseButton.addEventListener("click", () => { void parse(); });
 saveButton.addEventListener("click", () => { void save(); });
 exportButton?.addEventListener("click", () => { void exportJson(); });
@@ -826,11 +780,11 @@ document.addEventListener("keydown", (event) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f" &&
       !event.altKey && !event.shiftKey && !searchTrigger.disabled && !document.querySelector("dialog[open]")) {
     event.preventDefault();
-    openSearch();
+    search.open();
     return;
   }
-  if (event.key === "Escape" && !searchPanel.hidden && !document.querySelector("dialog[open], [popover]:popover-open, details[open]")) {
-    closeSearch(); return;
+  if (event.key === "Escape" && search.isOpen && !document.querySelector("dialog[open], [popover]:popover-open, details[open]")) {
+    search.close(); return;
   }
   // Delete or Backspace: remove selected graph items
   if (
@@ -1012,7 +966,7 @@ function refreshDeleteButton() {
 
   if (!button) return;
 
-  const count = searchSelection.current ? 0 : selectedNodeIds.size + selectedEdgeIds.size;
+  const count = search.selection.current ? 0 : selectedNodeIds.size + selectedEdgeIds.size;
 
   button.disabled = count === 0;
   button.querySelector("span")!.textContent = count

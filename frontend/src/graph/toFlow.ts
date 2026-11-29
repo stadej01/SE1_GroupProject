@@ -95,7 +95,6 @@ export interface FlowEdge {
   targetHandle: "in";
   type: "default" | "loop";
   label?: string;
-  labelStyle?: Record<string, string>;
   style: Record<string, string | number>;
   markerEnd: { type: "arrowclosed"; color: string };
   data: {
@@ -190,7 +189,6 @@ export function layout(
     }
   }
 
-  // Fan-out puts several labels in the same column gap.
   const columnGap = [...outgoing.values()].some(links => links.length > 2) ? 180 : GAP_X;
   const nextYInRank = new Map<number, number>();
   const boxes = new Map<string, Box>();
@@ -210,11 +208,6 @@ export function layout(
   return boxes;
 }
 
-/**
- * The vertical layout: each rank becomes a row, in the same order as the horizontal
- * columns. A row starts below the tallest node of the row above it, so rows never
- * overlap and there is room between them for connection text.
- */
 export function verticalLayout(boxes: Map<string, Box>): Map<string, { x: number; y: number }> {
   const rows = new Map<number, [string, Box][]>();
   for (const entry of boxes) {
@@ -291,10 +284,9 @@ export function loopPath(
     [tx, ty],
   ] as const;
 
-  return { path, points, labelX: (xr + xl) / 2, labelY: clearY };
+  return { path, points };
 }
 
-/** Rightmost x a loop must pass to avoid nodes in the vertical span (vertical layout). */
 export function loopClearanceX(
   boxes: Iterable<Box>,
   y1: number,
@@ -311,8 +303,6 @@ export function loopClearanceX(
   return right + LOOP_MARGIN + lane * LANE_STEP;
 }
 
-// Nodes in one row can differ in height, so a sideways run below (or above) a node
-// moves past any taller neighbour it would otherwise cut through.
 function runBelow(boxes: Box[], x1: number, x2: number, from: number, y: number) {
   for (let moved = true; moved; ) {
     moved = false;
@@ -341,11 +331,6 @@ function runAbove(boxes: Box[], x1: number, x2: number, to: number, y: number) {
   return y;
 }
 
-/**
- * The vertical layout's loop: down out of the source's bottom, right of every node
- * between the two, and down into the target's top. Without it a link back up the
- * column would retrace the forward link, and both labels would land on one spot.
- */
 export function verticalLoopPath(
   boxes: Box[],
   sx: number,
@@ -376,7 +361,7 @@ export function verticalLoopPath(
     [tx, ty],
   ] as const;
 
-  return { path, points, labelX: clearX, labelY: (yb + yt) / 2 };
+  return { path, points };
 }
 
 function edgeLabel(edge: GraphEdge): string | undefined {
@@ -436,11 +421,6 @@ export function toFlow(
       targetHandle: "in",
       type: isBackEdge ? "loop" : "default",
       label: edgeLabel(edge),
-      labelStyle: {
-        transform: rotateLabels ? "rotate(-90deg)" : "none",
-        transformBox: "fill-box",
-        transformOrigin: "center",
-      },
       style: { ...style },
       markerEnd: { type: "arrowclosed", color: style.stroke },
       data: {

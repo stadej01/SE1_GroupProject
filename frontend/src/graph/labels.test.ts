@@ -10,7 +10,6 @@ const graph: DialogueGraph = JSON.parse(
   readFileSync(new URL("../../../fixtures/merchant.graph.json", import.meta.url), "utf8")
 );
 
-// Overlapping by more than a pixel; the browser test allows the same pixel of rounding.
 const touches = (a: Box, b: Box) =>
   a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
 
@@ -29,7 +28,6 @@ test("a label's point follows React Flow's curve from one handle to the other", 
   assert.deepEqual(bezierPoint(0, 0, 200, 100, false, 0), { x: 0, y: 0 });
   assert.deepEqual(bezierPoint(0, 0, 200, 100, false, 1), { x: 200, y: 100 });
   assert.deepEqual(bezierPoint(0, 0, 200, 100, false, 0.5), { x: 100, y: 50 });
-  // Vertical links leave downward: early points stay nearly under the source.
   const early = bezierPoint(0, 0, 200, 300, true, 0.1);
   assert.ok(early.x < 10 && early.y > 30);
 });
@@ -69,7 +67,6 @@ test("fitting the view covers the loops and labels that sit outside the nodes", 
         box.x >= bounds.x && box.y >= bounds.y &&
         box.x + box.width <= bounds.x + bounds.width && box.y + box.height <= bounds.y + bounds.height;
       for (const box of [...nodes, ...labels.map((label) => label.box)]) assert.ok(inside(box));
-      // Loops leave the nodes' area: below them when horizontal, to their right when vertical.
       if (vertical) assert.ok(bounds.x + bounds.width > Math.max(...nodes.map((n) => n.x + n.width)) + 20);
       else assert.ok(bounds.y + bounds.height > Math.max(...nodes.map((n) => n.y + n.height)) + 20);
     }

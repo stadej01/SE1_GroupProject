@@ -26,8 +26,7 @@ function occurrences(markdown: string, term: RegExp, graphOnly = false) {
   for (const [index, text] of markdown.split("\n").entries()) {
     const info = analyzeLine(text);
     if (info.nodeId) { node = info.nodeId; dialogueIndex = 0; }
-    const metadata = /^@([a-z_][a-z_0-9]*)\s*:/i.exec(text.trim());
-    let field = metadata?.[1];
+    let field = info.field;
     const speech = info.speaker ? dialogueIndex++ : undefined;
     if (speech !== undefined) field = `dialogue:${speech}`;
     let ordinal = 0;
@@ -52,7 +51,6 @@ export function searchDialogue(source: string, pending: string | null, query: st
   const sourceHits = occurrences(source, term);
   if (pending === null) return sourceHits;
 
-  // Pair individual occurrences. Unchanged lines can move when graph edits rewrite a node.
   const graphHits = occurrences(pending, term, true).filter(hit => hit.node);
   const byLine = new Map<string, SearchMatch[]>();
   const byField = new Map<string, SearchMatch>();
@@ -77,7 +75,6 @@ export function searchDialogue(source: string, pending: string | null, query: st
       if (existing.graphLine !== hit.graphLine || existing.dialogueIndex !== hit.dialogueIndex) existing.graphVersion = hit;
     } else changed.push(hit);
   }
-  // A changed dialogue or metadata field can still contain an occurrence already shown in the source.
   for (const hit of changed) {
     const existing = hit.fieldKey ? byField.get(hit.fieldKey) : undefined;
     if (existing && !existing.inGraph) {
@@ -92,7 +89,20 @@ export function matchLocation(hit: SearchMatch) {
   return hit.line === null ? "Graph only" : `Ln ${hit.line}, Col ${[...hit.text.slice(0, hit.start)].length + 1}`;
 }
 
-export const kindOrder: MatchKind[] = ["Dialogue", "Choices", "Variables", "Nodes"];
+export function indexOfMatch(hits: SearchMatch[], picked: SearchMatch | null) {
+  if (!picked) return 0;
+  const same = (h: SearchMatch) => h.node === picked.node && h.start === picked.start && h.text === picked.text;
+  let index = hits.findIndex(h => same(h) && h.line === picked.line && h.graphLine === picked.graphLine);
+  if (index < 0 && picked.line === null) index = hits.findIndex(h => same(h) && h.line === picked.graphLine);
+  if (index < 0) index = hits.findIndex(same);
+  return Math.max(index, 0);
+}
+
+const kindOrder: MatchKind[] = ["Dialogue", "Choices", "Variables", "Nodes"];
+
+export function rowKey(hit: SearchMatch) {
+  return hit.line === null ? "g" + hit.graphLine : String(hit.line);
+}
 
 export function groupMatches(hits: SearchMatch[]) {
   return kindOrder.flatMap(kind => {
@@ -100,7 +110,7 @@ export function groupMatches(hits: SearchMatch[]) {
     if (!matches.length) return [];
     const rows = new Map<string, SearchMatch[]>();
     for (const hit of matches) {
-      const key = hit.line === null ? "g" + hit.graphLine : String(hit.line);
+      const key = rowKey(hit);
       const row = rows.get(key);
       if (row) row.push(hit);
       else rows.set(key, [hit]);

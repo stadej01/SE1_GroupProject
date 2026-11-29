@@ -3,7 +3,6 @@ import { BaseEdge, EdgeLabelRenderer, Position, getBezierPath, type EdgeProps } 
 import { bezierPoint, labelMaxWidth } from "../graph/labels";
 import { EdgeLabelContext } from "./edgeLabels";
 
-/** A link between two nodes, the same curve as React Flow's own, with its text placed clear of others. */
 export function LabeledEdge(props: EdgeProps) {
   const {
     id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition,
