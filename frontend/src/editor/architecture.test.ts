@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const src = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -14,14 +14,17 @@ function sourceFiles(dir = src): string[] {
   });
 }
 
+function moduleName(file: string) {
+  return relative(src, file).split(sep).join("/").replace(/\.tsx?$/, "");
+}
+
 function imports(file: string) {
   const text = readFileSync(file, "utf8");
   const statement = /^\s*(?:import\s+(?:[^"';]*?\sfrom\s+)?|export\s+(?:type\s+)?(?:\*|\{[^}]*\})\s*from\s+)["']([^"']+)["']/gm;
   return [...text.matchAll(statement)].map(([, specifier]) =>
-    specifier.startsWith(".") ? relative(src, resolve(dirname(file), specifier)).replace(/\.tsx?$/, "") : specifier);
+    specifier.startsWith(".") ? moduleName(resolve(dirname(file), specifier)) : specifier);
 }
 
-const moduleName = (file: string) => relative(src, file).replace(/\.tsx?$/, "");
 const importersOf = (target: string) => sourceFiles().filter(file => imports(file).includes(target)).map(moduleName);
 
 test("search and graph logic stays free of React and the page, so node --test can run it", () => {

@@ -86,7 +86,8 @@ test("GitHub Light token boundaries preserve merchant Markdown, comments and mat
   for (const [word, color] of [["*", "variable"], ["if", "keyword"], ["gold", "variable"], ["50", "number"], ["->", "keyword"], ["Node_Buy_Dagger", "node"]])
     assert.ok(parts.some(p => p.text === word && p.color === "tok-" + color), word);
   assert.equal(parts.find(p => p.current)?.color, "tok-choice");
-  assert.equal(parts.at(-1)?.color, "tok-comment");
+  const comment = parts.find(p => p.text === "<!-- #line:chc_mrc_001 -->");
+  assert.equal(comment?.color, "tok-comment");
   const jump = analyzeLine(find("jump").find(h => h.text.includes("[if talk_count"))!.text);
   assert.equal(jump.reference, "Node_Merchant_Annoyed");
   assert.equal(analyzeLine(find("welcome")[0].text).speaker, "Merchant");
