@@ -16,16 +16,19 @@ def validate_graph_integrity(ast):
         seen.add(node["id"])
     for node_index, node in enumerate(ast["nodes"]):
         jumps = [(f"nodes[{node_index}].sequence[{position}].target", item)
-                 for position, item in enumerate(node["sequence"]) if item["type"] == "jump"]
+                 for position, item in enumerate(node.get("sequence", []))
+                 if item.get("type") == "jump"]
         choices = [(f"nodes[{node_index}].choices[{position}].target", choice)
-                   for position, choice in enumerate(node["choices"])]
+                   for position, choice in enumerate(node.get("choices", []))]
         for field, item in [*jumps, *choices]:
-            if item["target"] not in seen:
+            target = item.get("target")
+            if isinstance(target, str) and target not in seen:
                 diagnostics.append({"severity": "error", "line": item["source_line"],
                     "node_id": node["id"], "field": field,
-                    "message": f'Target node {item["target"]} does not exist in this document.'})
-        for position, choice in enumerate(node["choices"]):
-            if not choice["text"].strip():
+                    "message": f'Target node {target} does not exist in this document.'})
+        for position, choice in enumerate(node.get("choices", [])):
+            text = choice.get("text")
+            if isinstance(text, str) and not text.strip():
                 diagnostics.append({"severity": "error", "line": choice["source_line"],
                     "node_id": node["id"],
                     "field": f"nodes[{node_index}].choices[{position}].text",

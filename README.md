@@ -330,14 +330,16 @@ Before sending the file, the server checks the script (duplicate node IDs, missi
   "diagnostics": [
     {
       "severity": "error",
-      "message": "Target node Node_Missing does not exist in this document (field: nodes.choices.target).",
+      "message": "Target node Node_Missing does not exist in this document (field: nodes[0].choices[0].target).",
       "line": 4,
       "node_id": "Node_A",
-      "field": "nodes.choices.target"
+      "field": "nodes[0].choices[0].target"
     }
   ]
 }
 ```
+
+A field that is missing or has the wrong type in the finished JSON is reported the same way. For example, a choice with no `target` returns `422` with `field` set to `nodes[0].choices[0].target`.
 
 Warnings, such as a script with no starting node, do not block the export. They come back in the `X-Dialogue-Warnings` header.
 

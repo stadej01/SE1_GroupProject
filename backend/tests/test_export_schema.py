@@ -106,6 +106,12 @@ class CompilerBlocksBadStructure(unittest.TestCase):
         named = [item.get("field") for item in self.failure(ast)]
         self.assertIn("nodes[0].sequence[0].type", named)
 
+    def test_missing_choice_target_blocks_instead_of_crashing(self):
+        ast = self.broken_ast()
+        del ast["nodes"][0]["choices"][0]["target"]
+        named = [item.get("field") for item in self.failure(ast)]
+        self.assertIn("nodes[0].choices[0].target", named)
+
     def test_error_log_keeps_the_field(self):
         log = error_log(self.failure(self.broken_ast()), "abc")
         self.assertEqual(log["diagnostics"][0]["field"], "nodes[0].sequence[0].speaker")

@@ -1042,6 +1042,23 @@ class ExportProjectTests(ProjectAPITestCase):
         self.assertEqual(error["field"], "nodes[0].sequence[0].speaker")
         self.assertIn("nodes[0].sequence[0].speaker", error["message"])
 
+    def test_missing_choice_target_is_blocked_with_its_field(self):
+        """US-17 AC2: a parsed choice without a target gives 422, not 500."""
+        from dialogue_graph import parse_markdown_to_ast
+
+        markdown = '<!-- start: Node_1 -->\n# Node_1\nMerchant: Hi.\n* "Go" -> Node_1\n'
+        ast = parse_markdown_to_ast(markdown)
+        del ast["nodes"][0]["choices"][0]["target"]
+        project_id = self.saved_project(markdown)
+
+        with mock.patch("projects.views.parse_markdown_to_ast", return_value=ast):
+            response = self.export_project(project_id)
+
+        self.assertEqual(response.status_code, status.HTTP_422_UNPROCESSABLE_ENTITY)
+        self.assertNotIn("Content-Disposition", response)
+        fields = [item.get("field") for item in response.json()["diagnostics"]]
+        self.assertIn("nodes[0].choices[0].target", fields)
+
     def test_broken_link_is_blocked_and_names_its_field(self):
         """US-17 AC2: the 422 report names the field of the broken link."""
         markdown = '<!-- start: Node_1 -->\n# Node_1\nMerchant: Hi.\n* "Go" -> Node_Missing\n'
