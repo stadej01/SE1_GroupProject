@@ -300,12 +300,18 @@ test("after a 409, a member copies unsaved Markdown with graph edits and loads t
     await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(mate.page.locator("#markdown-source")).toHaveValue(sourceBefore);
 
+    await mate.page.getByRole("button", { name: "Find in dialogue" }).click();
+    await mate.page.getByRole("textbox", { name: "Search dialogue" }).fill("Saved by the owner");
+    await expect(mate.page.getByText("No matches", { exact: true })).toBeVisible();
     await load.click();
     await confirm.getByRole("button", { name: "Load latest version", exact: true }).click();
     await expect(mate.page.locator("#markdown-source")).toHaveValue(ownerEdit);
     await expect(mate.page.locator("#save-status")).toHaveText("Loaded the latest version (revision 3)");
     await expect(load).toBeHidden();
     await expect(mate.page.locator(".react-flow__node")).toHaveCount(2);
+
+    await expect(mate.page.locator(".search-highlight mark.current")).toHaveText("Saved by the owner");
+    await expect(mate.page.locator('.react-flow__node[data-id="Node_Greeting"] .search-node')).toBeVisible();
 
     const mateEdit = ownerEdit.replace("Take your time.", "Saved by the mate after loading.");
     await mate.page.locator("#markdown-source").fill(mateEdit);
