@@ -70,6 +70,8 @@ test("reviewers comment on nodes without changing or exporting the dialogue", as
 
   const comments = await openNode(reviewer, "Node_Greeting");
   await expect(comments.getByText("No comments on this node yet.")).toBeVisible();
+  await comments.getByLabel("Add a comment").pressSequentially("x".repeat(301), { delay: 0 });
+  await expect(comments.getByLabel("Add a comment")).toHaveValue("x".repeat(300));
   await comments.getByLabel("Add a comment").fill("Is the greeting too <b>formal</b>?");
   await comments.getByRole("button", { name: "Add comment", exact: true }).click();
   const own = comments.locator(".node-comment");

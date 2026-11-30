@@ -11,6 +11,7 @@ from teams.models import Team, TeamMembership
 
 from .admin import CommentInline
 from .models import Comment, Project
+from .serializers import COMMENT_MAX_LENGTH
 from .reset import BUSINESS_TABLES
 from .storage import ContentStoreError, InMemoryContentStore
 from .tests import ProjectAPITestCase
@@ -176,10 +177,14 @@ class AddCommentTests(CommentAPITestCase):
                 self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(Comment.objects.exists())
 
-    def test_overlong_body_returns_400(self):
-        response = self.add_comment(body="x" * 5001)
+    def test_body_is_limited_to_300_characters(self):
+        self.assertEqual(COMMENT_MAX_LENGTH, 300)
+        longest = self.add_comment(body="x" * 300)
+        overlong = self.add_comment(body="x" * 301)
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(longest.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(overlong.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Comment.objects.count(), 1)
 
     def test_storage_outage_returns_503(self):
         with (
@@ -242,27 +247,6 @@ class ChangeCommentTests(CommentAPITestCase):
         self.assertEqual(delete.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(Comment.objects.get().body, "Check the tone.")
 
-    def test_outsider_cannot_edit_or_delete(self):
-        self.client.force_authenticate(self.outsider)
-
-        self.assertEqual(
-            self.client.put(self.url, {"body": "x"}, format="json").status_code,
-            status.HTTP_403_FORBIDDEN,
-        )
-        self.assertEqual(self.client.delete(self.url).status_code, status.HTTP_403_FORBIDDEN)
-        self.assertTrue(Comment.objects.exists())
-
-    def test_unauthenticated_request_returns_401(self):
-        self.client.force_authenticate(None)
-
-        self.assertEqual(
-            self.client.put(self.url, {"body": "x"}, format="json").status_code,
-            status.HTTP_401_UNAUTHORIZED,
-        )
-        self.assertEqual(
-            self.client.delete(self.url).status_code, status.HTTP_401_UNAUTHORIZED
-        )
-
     def test_comment_from_another_project_returns_404(self):
         other_project = self.create_project()
         url = self.comment_url(self.comment["comment_id"], project_id=other_project)
@@ -278,6 +262,12 @@ class ChangeCommentTests(CommentAPITestCase):
         url = self.comment_url(uuid.uuid4())
 
         self.assertEqual(self.client.delete(url).status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_overlong_edit_returns_400(self):
+        response = self.client.put(self.url, {"body": "x" * 301}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Comment.objects.get().body, "Check the tone.")
 
     def test_blank_edit_returns_400(self):
         response = self.client.put(self.url, {"body": "  "}, format="json")

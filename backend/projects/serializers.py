@@ -43,7 +43,7 @@ class ProjectExportSerializer(serializers.Serializer):
     markdown_source = serializers.CharField(allow_blank=True, trim_whitespace=False)
 
 
-COMMENT_MAX_LENGTH = 5000
+COMMENT_MAX_LENGTH = 300
 
 
 class CommentUpdateSerializer(serializers.Serializer):

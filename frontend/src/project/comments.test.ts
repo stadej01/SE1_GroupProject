@@ -54,7 +54,7 @@ test("error messages follow the server's reason and the operation", () => {
   assert.match(commentErrorMessage(failed(404, "No Project matches the given query."), "add"), /project no longer exists/);
   assert.match(commentErrorMessage(failed(404, "No Project matches the given query."), "edit"), /project no longer exists/);
   assert.match(commentErrorMessage(failed(404, "No Comment matches the given query."), "edit"), /comment no longer exists/);
-  assert.match(commentErrorMessage(failed(400, { body: ["Ensure this field has no more than 5000 characters."] }), "add"), /5000 characters/);
+  assert.match(commentErrorMessage(failed(400, { body: ["Ensure this field has no more than 300 characters."] }), "add"), /300 characters/);
   assert.match(commentErrorMessage(failed(400, { node_id: ["Bad"] }), "add"), /could not accept/);
   assert.match(commentErrorMessage(failed(403, "You are not a member of this project's team."), "add"), /not a member/);
   assert.match(commentErrorMessage(failed(403, "Only the author can change this comment."), "delete"), /not deleted. Only the author/);

@@ -4,6 +4,9 @@ import { ProjectRequestError, type NodeComment } from "./api";
 // so adding or removing one never counts as an unsaved change.
 export type CommentStore = Map<string, NodeComment>;
 
+// Keep in step with COMMENT_MAX_LENGTH in backend/projects/serializers.py.
+export const COMMENT_MAX_LENGTH = 300;
+
 export function commentStore(comments: readonly NodeComment[] = []): CommentStore {
   return new Map(comments.map(comment => [comment.comment_id, comment]));
 }
