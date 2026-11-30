@@ -81,12 +81,9 @@ let positionVersion = 0;
 let savedPositionVersion = 0;
 let activeSave: Promise<boolean> | null = null;
 let leavingAfterSave = false;
-// US-13: review comments save on their own. They are not part of the graph,
-// the pending Markdown, or Undo, so they never count as unsaved changes.
 const commentsUrl = app.dataset.openUrl ? app.dataset.commentsUrl : undefined;
 const currentUserId = app.dataset.userId ? Number(app.dataset.userId) : null;
 let comments = commentStore();
-// Unsent text stays here when the user looks at another node.
 const commentDrafts = { added: new Map<string, string>(), edited: new Map<string, string>() };
 let discardingComments = false;
 function hasUnsentComment() {
