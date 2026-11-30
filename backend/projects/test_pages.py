@@ -68,6 +68,10 @@ class ProjectPageTests(TestCase):
         self.assertNotContains(response, self.other_team.name)
         self.assertNotContains(response, self.other_project.name)
         self.assertEqual(list(response.context["form"].fields["team"].queryset), [self.team, second_team])
+        self.assertContains(response, f'id="team-{self.team.pk}"')
+        self.assertContains(response, f'href="{reverse("teams:detail", args=[self.team.pk])}"')
+        self.assertContains(response, "1 member")
+        self.assertNotContains(response, reverse("teams:detail", args=[self.other_team.pk]))
 
     def test_create_project_is_empty_and_writes_only_database(self):
         with patch("projects.storage.get_content_store") as store:
@@ -94,19 +98,30 @@ class ProjectPageTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(Project.objects.count(), 2)
 
-    def test_account_without_team_sees_admin_help(self):
+    def test_account_without_team_can_create_a_team_from_home(self):
         TeamMembership.objects.filter(user=self.user).delete()
         response = self.client.get("/")
-        self.assertContains(response, "Ask an administrator to add you to a team")
-        self.assertContains(response, reverse("admin:index"))
+        self.assertContains(response, "You are not on a team yet.")
+        self.assertContains(response, f'action="{reverse("teams:create")}"')
+        self.assertContains(response, "Create team")
         self.assertNotContains(response, "Create project")
+        self.assertNotContains(response, reverse("admin:index"))
 
-    def test_project_editor_has_back_link_and_leave_dialog(self):
+    def test_editor_navigation_and_recovery_controls(self):
         response = self.client.get(self.project_url())
-        self.assertRegex(response.content.decode(), rf'<a id="back-to-projects"[^>]*href="{reverse("pages:home")}"')
+        self.assertRegex(response.content.decode(), rf'<a id="back-to-projects"[^>]*href="{reverse("pages:home")}#team-{self.team.pk}"')
         self.assertContains(response, 'id="leave-dialog"')
         self.assertContains(response, "Save your changes before leaving?")
         self.assertContains(response, 'id="logout-form"')
+
+        self.assertContains(response, f'<span class="visually-hidden">Team: </span>{self.team.name}</span>', html=False)
+        self.assertContains(response, 'id="current-user"')
+        self.assertContains(response, '<span class="visually-hidden">Signed in as </span>Member</span>')
+
+        self.assertRegex(response.content.decode(), r'<section id="conflict-panel"[^>]*hidden')
+        self.assertContains(response, "Copy my Markdown")
+        self.assertContains(response, 'id="load-latest-dialog"')
+        self.assertContains(response, "Your unsaved Markdown and node positions will be replaced")
 
     def test_nonmember_gets_403_without_project_name(self):
         response = self.client.get(self.project_url(self.other_project))
@@ -128,6 +143,7 @@ class ProjectPageTests(TestCase):
         self.assertRegex(response.content.decode(), r'<textarea[^>]*id="markdown-source"[^>]*></textarea>')
         self.assertNotContains(response, "Node_Merchant")
         self.assertContains(response, 'data-sync-url="/sync"')
+        self.assertContains(response, 'data-continuity-url="/continuity"')
         self.assertContains(response, f'data-open-url="/api/v1/projects/{self.project.pk}"')
         self.assertContains(response, f'data-save-url="/api/v1/projects/{self.project.pk}/save"')
         self.assertContains(response, f'data-export-url="/api/v1/projects/{self.project.pk}/export"')
@@ -136,7 +152,7 @@ class ProjectPageTests(TestCase):
         self.assertContains(response, 'id="export-button"')
         self.assertContains(response, 'id="export-dialog"')
         self.assertContains(response, 'data-revision="1"')
-        self.assertNotContains(response, "draft")
+        self.assertNotContains(response, "Save draft")
         self.assertRegex(response.content.decode(), r'<textarea[^>]*id="markdown-source"[^>]*disabled')
         store.assert_not_called()
 
@@ -176,6 +192,25 @@ class SharedSyncTests(TestCase):
         self.assertTrue(response.json()["ok"])
         self.assertEqual([node["id"] for node in response.json()["graph"]["nodes"]], ["A", "B"])
         self.assertEqual(response.json()["graph"]["edges"][0]["target"], "B")
+
+    def test_anonymous_continuity_is_json_401_even_without_csrf(self):
+        response = self.client.post("/continuity", {"markdown_source": VALID}, content_type="application/json")
+        self.assertEqual(response.status_code, 401)
+        self.assertFalse(response.json()["ok"])
+        self.assertTrue(response.json()["diagnostics"])
+
+    def test_authenticated_continuity_with_csrf_returns_status(self):
+        self.sign_in()
+        self.client.get("/")
+        token = self.client.cookies[settings.CSRF_COOKIE_NAME].value
+        response = self.client.post(
+            "/continuity",
+            {"markdown_source": '<!-- start: A -->\n<!-- end: B -->\n# A\n* "Go" -> B\n# B\nNarrator: End.\n'},
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=token,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["continuity_status"], "clean")
 
     def test_form_csrf_failure_keeps_django_html_response(self):
         response = self.client.post(reverse("accounts:register"), {"email": self.user.email})

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createComment, deleteComment, listComments, openProject, saveProject, updateComment, ProjectRequestError } from "./api";
+import { createComment, deleteComment, isMembershipDenied, listComments, openProject, saveProject, updateComment, ProjectRequestError } from "./api";
 
 test("open accepts a project response without an ok field", async t => {
   const snapshot = { markdown_source: "# A\r\nHello", revision: 7, layout_data: { nodes: [] } };
@@ -117,4 +117,18 @@ test("createComment keeps the 404 for an unsaved node", async t => {
     assert.equal(error.status, 404);
     return true;
   });
+});
+
+test("only the membership error code on a 403 identifies a lost membership", async t => {
+  const fetch = t.mock.method(globalThis, "fetch");
+  for (const [status, body, denied] of [
+    [403, { code: "not_team_member", detail: "Access to this team has ended." }, true],
+    [403, { detail: "You are not a member of this project's team." }, false],
+    [403, { detail: "CSRF Failed: stale token" }, false],
+    [401, { code: "not_team_member" }, false],
+  ] as const) {
+    fetch.mock.mockImplementation(async () => Response.json(body, { status }));
+    await assert.rejects(openProject("/projects/1"), (error: unknown) =>
+      error instanceof ProjectRequestError && isMembershipDenied(error) === denied);
+  }
 });

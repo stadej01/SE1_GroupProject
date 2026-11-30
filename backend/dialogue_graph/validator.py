@@ -8,22 +8,31 @@ class GraphValidationError(ValueError):
 def validate_graph_integrity(ast):
     diagnostics = list(ast.get("diagnostics", []))
     seen = set()
-    for node in ast["nodes"]:
+    for node_index, node in enumerate(ast["nodes"]):
         if node["id"] in seen:
             diagnostics.append({"severity": "error", "line": node["source_line"],
-                "node_id": node["id"], "message": f'Duplicate node ID {node["id"]}.'})
+                "node_id": node["id"], "field": f"nodes[{node_index}].id",
+                "message": f'Duplicate node ID {node["id"]}.'})
         seen.add(node["id"])
-    for node in ast["nodes"]:
-        jumps = [item for item in node["sequence"] if item["type"] == "jump"]
-        for item in [*jumps, *node["choices"]]:
-            if item["target"] not in seen:
+    for node_index, node in enumerate(ast["nodes"]):
+        jumps = [(f"nodes[{node_index}].sequence[{position}].target", item)
+                 for position, item in enumerate(node.get("sequence", []))
+                 if item.get("type") == "jump"]
+        choices = [(f"nodes[{node_index}].choices[{position}].target", choice)
+                   for position, choice in enumerate(node.get("choices", []))]
+        for field, item in [*jumps, *choices]:
+            target = item.get("target")
+            if isinstance(target, str) and target not in seen:
                 diagnostics.append({"severity": "error", "line": item["source_line"],
-                    "node_id": node["id"],
-                    "message": f'Target node {item["target"]} does not exist in this document.'})
-        for choice in node["choices"]:
-            if not choice["text"].strip():
+                    "node_id": node["id"], "field": field,
+                    "message": f'Target node {target} does not exist in this document.'})
+        for position, choice in enumerate(node.get("choices", [])):
+            text = choice.get("text")
+            if isinstance(text, str) and not text.strip():
                 diagnostics.append({"severity": "error", "line": choice["source_line"],
-                    "node_id": node["id"], "message": "A choice must have nonblank text."})
+                    "node_id": node["id"],
+                    "field": f"nodes[{node_index}].choices[{position}].text",
+                    "message": "A choice must have nonblank text."})
     start_nodes = ast.get("start_nodes", [])
     if not start_nodes:
         diagnostics.append({"severity": "warning",
@@ -34,5 +43,108 @@ def validate_graph_integrity(ast):
             if start not in seen:
                 line = start_lines[index] if index < len(start_lines) else None
                 diagnostics.append({"severity": "error", "line": line,
-                    "node_id": start, "message": f"Starting node {start} does not exist in this document."})
+                    "node_id": start, "field": f"start_nodes[{index}]",
+                    "message": f"Starting node {start} does not exist in this document."})
+    end_nodes = ast.get("end_nodes", [])
+    end_lines = ast.get("end_lines", [])
+    for index, end in enumerate(end_nodes):
+        if end not in seen:
+            line = end_lines[index] if index < len(end_lines) else None
+            diagnostics.append({"severity": "error", "line": line,
+                "node_id": end, "field": f"end_nodes[{index}]",
+                "message": f"End node {end} does not exist in this document."})
     return diagnostics
+
+def check_continuity(ast):
+    """Return structural and branching issues without blocking graph creation."""
+    issues = validate_graph_integrity(ast)
+    nodes = ast["nodes"]
+    node_ids = {node["id"] for node in nodes}
+    end_nodes = set(ast.get("end_nodes", []))
+    adjacency = {}
+
+    for node in nodes:
+        outgoing = [
+            *[item for item in node["sequence"] if item["type"] == "jump"],
+            *node["choices"],
+        ]
+        adjacency[node["id"]] = [
+            (item["target"], item.get("source_line"))
+            for item in outgoing
+            if item["target"] in node_ids
+        ]
+
+        if outgoing and node["id"] in end_nodes:
+            issues.append({
+                "severity": "warning",
+                "line": node["source_end_line"],
+                "node_id": node["id"],
+                "message": f'Node {node["id"]} is marked as an end node but still has outgoing choices or jumps.',
+            })
+        elif not outgoing and node["id"] not in end_nodes:
+            issues.append({
+                "severity": "warning",
+                "line": node["source_end_line"],
+                "node_id": node["id"],
+                "message": (
+                    f'Node {node["id"]} has no outgoing choices or jumps and '
+                    "is not marked as an end node."
+                ),
+            })
+
+        if outgoing and all(item.get("condition") for item in outgoing):
+            issues.append({
+                "severity": "warning",
+                "line": node["source_line"],
+                "node_id": node["id"],
+                "message": (
+                    f'Node {node["id"]} has only conditional exits and no '
+                    "unconditional fallback. Some logic states may have no route."
+                ),
+            })
+
+    state = {}
+    cycle_keys = set()
+    for start in (node["id"] for node in nodes):
+        if state.get(start, 0):
+            continue
+
+        state[start] = 1
+        path = [start]
+        active_index = {start: 0}
+        stack = [(start, 0)]
+
+        while stack:
+            node_id, edge_index = stack[-1]
+            edges = adjacency.get(node_id, [])
+            if edge_index == len(edges):
+                stack.pop()
+                path.pop()
+                active_index.pop(node_id, None)
+                state[node_id] = 2
+                continue
+
+            target, source_line = edges[edge_index]
+            stack[-1] = (node_id, edge_index + 1)
+            target_state = state.get(target, 0)
+            if target_state == 0:
+                state[target] = 1
+                active_index[target] = len(path)
+                path.append(target)
+                stack.append((target, 0))
+            elif target_state == 1:
+                cycle = path[active_index[target]:]
+                cycle_key = min(
+                    tuple(cycle[index:] + cycle[:index])
+                    for index in range(len(cycle))
+                )
+                if cycle_key not in cycle_keys:
+                    cycle_keys.add(cycle_key)
+                    issues.append({
+                        "severity": "warning",
+                        "line": source_line,
+                        "node_id": target,
+                        "message": f'Loop detected: {" -> ".join([*cycle, target])}.',
+                    })
+
+    return {"status": "clean" if not issues else "issues", "issues": issues}

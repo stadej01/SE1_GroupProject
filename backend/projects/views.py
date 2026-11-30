@@ -39,7 +39,10 @@ CONTENT_UNAVAILABLE = {"detail": "Project content is unavailable. Try again late
 def get_member_project(request, project_id):
     project = get_object_or_404(Project.objects.select_related("team"), pk=project_id)
     if not project.team.has_member(request.user):
-        raise PermissionDenied("You are not a member of this project's team.")
+        raise PermissionDenied({
+            "code": "not_team_member",
+            "detail": "You are not a member of this project's team.",
+        })
     return project
 
 

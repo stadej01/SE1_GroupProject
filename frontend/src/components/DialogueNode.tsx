@@ -83,18 +83,20 @@ export function DialogueNode({ data, selected }: NodeProps<DialogueFlowNode>) {
         >
           {data.id}
         </div>
-        {commentCount > 0 && (
-          <span
-            className="dlg-node__comments"
-            title={`${commentCount} comment${commentCount === 1 ? "" : "s"}`}
-          >
-            <CommentIcon />
-            {commentCount}
-            {}
-            <span className="visually-hidden"> comment{commentCount === 1 ? "" : "s"}</span>
-          </span>
-        )}
-        {data.is_start && <span className="dlg-node__start">START</span>}
+        <div className="dlg-node__markers">
+          {commentCount > 0 && (
+            <span
+              className="dlg-node__comments"
+              title={`${commentCount} comment${commentCount === 1 ? "" : "s"}`}
+            >
+              <CommentIcon />
+              {commentCount}
+              <span className="visually-hidden"> comment{commentCount === 1 ? "" : "s"}</span>
+            </span>
+          )}
+          {data.is_start && <span className="dlg-node__start">START</span>}
+          {data.is_end && <span className="dlg-node__end">END</span>}
+        </div>
       </div>
 
       <div className="dlg-node__body">
