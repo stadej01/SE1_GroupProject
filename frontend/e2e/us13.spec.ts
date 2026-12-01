@@ -159,7 +159,7 @@ test("unsent comments stay with their node and leaving asks first", async ({ pag
   await page.getByRole("button", { name: "Parse Markdown" }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator("#save-status")).toHaveText("Saved");
-  await expect(page.locator("#parse-status")).toHaveText("Graph matches this Markdown");
+  await expect(page.locator("#parse-status")).toHaveText("In sync");
 
   const close = page.getByRole("button", { name: "Close node details", exact: true });
   const comments = await openNode(page, "Node_Greeting");
