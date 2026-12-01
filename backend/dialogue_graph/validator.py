@@ -59,8 +59,10 @@ def validate_graph_integrity(ast):
             text = choice.get("text")
             if isinstance(text, str) and not text.strip():
                 diagnostics.append({"severity": "error", "line": choice["source_line"],
-                    "node_id": node["id"], "message": "A choice must have nonblank text."})
-             # US-34 AC5: Validate choice effect types
+                    "node_id": node["id"],
+                    "field": f"nodes[{node_index}].choices[{position}].text",
+                    "message": "A choice must have nonblank text."})
+            # US-34 AC5: Validate choice effect types
             for effect in choice.get("effects", []):
                 variable = None
 
@@ -97,9 +99,6 @@ def validate_graph_integrity(ast):
                             "subtraction requires an integer."
                         )
                     })
-                    "node_id": node["id"],
-                    "field": f"nodes[{node_index}].choices[{position}].text",
-                    "message": "A choice must have nonblank text."})
     start_nodes = ast.get("start_nodes", [])
     if not start_nodes:
         diagnostics.append({"severity": "warning",

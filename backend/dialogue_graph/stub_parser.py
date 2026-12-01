@@ -93,6 +93,8 @@ def parse_markdown_to_ast(markdown_source):
                 variable["node_id"] = current["id"]
 
             variables.append(variable)
+            continue
+
         if m := END.match(line):
             if current is not None:
                 diagnostics.append({"severity": "error", "line": lineno, "node_id": current["id"],
