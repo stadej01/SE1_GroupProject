@@ -46,11 +46,11 @@ export const LOOP_MARGIN = 28;
 const LANE_STEP = 16;
 
 export const EDGE_STYLE = {
-  choice: { stroke: "#3d5a80", strokeWidth: 1.75 },
-  jump: { stroke: "#8a5a00", strokeWidth: 1.75 },
+  choice: { stroke: "#344454", strokeWidth: 1.6 },
+  jump: { stroke: "#b7791f", strokeWidth: 2.6 },
   midJump: {
-    stroke: "#8a5a00",
-    strokeWidth: 1.75,
+    stroke: "#b7791f",
+    strokeWidth: 2.6,
     strokeDasharray: "2 5",
     strokeLinecap: "round",
   },
@@ -75,11 +75,15 @@ export interface Box {
   height: number;
 }
 
+export interface DialogueNodeData extends GraphNode {
+  exits?: { choices: number; jumps: number };
+}
+
 export interface FlowNode {
   id: string;
   type: "dialogue";
   position: { x: number; y: number };
-  data: GraphNode;
+  data: DialogueNodeData;
   style: { width: number; height: number };
 }
 
@@ -91,7 +95,6 @@ export interface FlowEdge {
   targetHandle: "in";
   type: "default" | "loop";
   label?: string;
-  labelStyle?: Record<string, string>;
   style: Record<string, string | number>;
   markerEnd: { type: "arrowclosed"; color: string };
   data: {
@@ -100,6 +103,7 @@ export interface FlowEdge {
     backEdge: boolean;
     lane: number;
     rotateLabels: boolean;
+    vertical: boolean;
   };
 }
 
@@ -185,6 +189,7 @@ export function layout(
     }
   }
 
+  const columnGap = [...outgoing.values()].some(links => links.length > 2) ? 180 : GAP_X;
   const nextYInRank = new Map<number, number>();
   const boxes = new Map<string, Box>();
   for (const node of graph.nodes) {
@@ -193,7 +198,7 @@ export function layout(
     const height = nodeHeight(node);
     nextYInRank.set(nodeRank, y + height + GAP_Y);
     boxes.set(node.id, {
-      x: nodeRank * (NODE_W + GAP_X),
+      x: nodeRank * (NODE_W + columnGap),
       y,
       width: NODE_W,
       height,
@@ -201,6 +206,27 @@ export function layout(
   }
 
   return boxes;
+}
+
+export function verticalLayout(boxes: Map<string, Box>): Map<string, { x: number; y: number }> {
+  const rows = new Map<number, [string, Box][]>();
+  for (const entry of boxes) {
+    const rank = entry[1].x;
+    if (!rows.has(rank)) rows.set(rank, []);
+    rows.get(rank)!.push(entry);
+  }
+  const positions = new Map<string, { x: number; y: number }>();
+  let top = 0;
+  for (const rank of [...rows.keys()].sort((a, b) => a - b)) {
+    const row = rows.get(rank)!.sort((a, b) => a[1].y - b[1].y);
+    let tallest = 0;
+    row.forEach(([id, box], index) => {
+      positions.set(id, { x: index * (NODE_W + GAP_Y), y: top });
+      tallest = Math.max(tallest, box.height);
+    });
+    top += Math.max(NODE_W, tallest) + GAP_X;
+  }
+  return positions;
 }
 
 /** Lowest y a loop must pass to avoid nodes in the horizontal span. */
@@ -258,18 +284,91 @@ export function loopPath(
     [tx, ty],
   ] as const;
 
-  return { path, points, labelX: (xr + xl) / 2, labelY: clearY };
+  return { path, points };
+}
+
+export function loopClearanceX(
+  boxes: Iterable<Box>,
+  y1: number,
+  y2: number,
+  lane = 0
+): number {
+  const [lo, hi] = y1 < y2 ? [y1, y2] : [y2, y1];
+  let right = -Infinity;
+  for (const box of boxes) {
+    if (box.y <= hi && box.y + box.height >= lo) {
+      right = Math.max(right, box.x + box.width);
+    }
+  }
+  return right + LOOP_MARGIN + lane * LANE_STEP;
+}
+
+function runBelow(boxes: Box[], x1: number, x2: number, from: number, y: number) {
+  for (let moved = true; moved; ) {
+    moved = false;
+    for (const box of boxes) {
+      const bottom = box.y + box.height + LOOP_MARGIN;
+      if (box.x < x2 && box.x + box.width > x1 && box.y < y && box.y + box.height > from && bottom > y) {
+        y = bottom;
+        moved = true;
+      }
+    }
+  }
+  return y;
+}
+
+function runAbove(boxes: Box[], x1: number, x2: number, to: number, y: number) {
+  for (let moved = true; moved; ) {
+    moved = false;
+    for (const box of boxes) {
+      const top = box.y - LOOP_MARGIN;
+      if (box.x < x2 && box.x + box.width > x1 && box.y < to && box.y + box.height > y && top < y) {
+        y = top;
+        moved = true;
+      }
+    }
+  }
+  return y;
+}
+
+export function verticalLoopPath(
+  boxes: Box[],
+  sx: number,
+  sy: number,
+  tx: number,
+  ty: number,
+  lane = 0
+) {
+  const gutter = Math.max(RADIUS + 4, LOOP_GUTTER - lane * 12);
+  const clearX = loopClearanceX(boxes, ty, sy, lane);
+  const yb = runBelow(boxes, sx, clearX, sy, sy + gutter);
+  const yt = runAbove(boxes, tx, clearX, ty, ty - gutter);
+  const r = RADIUS;
+  const path = [
+    `M ${sx},${sy}`,
+    `L ${sx},${yb - r} Q ${sx},${yb} ${sx + r},${yb}`,
+    `L ${clearX - r},${yb} Q ${clearX},${yb} ${clearX},${yb - r}`,
+    `L ${clearX},${yt + r} Q ${clearX},${yt} ${clearX - r},${yt}`,
+    `L ${tx + r},${yt} Q ${tx},${yt} ${tx},${yt + r}`,
+    `L ${tx},${ty}`,
+  ].join(" ");
+  const points = [
+    [sx, sy],
+    [sx, yb],
+    [clearX, yb],
+    [clearX, yt],
+    [tx, yt],
+    [tx, ty],
+  ] as const;
+
+  return { path, points };
 }
 
 function edgeLabel(edge: GraphEdge): string | undefined {
   const condition = edge.condition ? `[if ${edge.condition}]` : "";
   if (edge.kind === "jump") return condition ? `${condition} jump` : "jump";
 
-  const text =
-    edge.label && edge.label.length > 28
-      ? `${edge.label.slice(0, 27)}…`
-      : edge.label ?? "";
-  return [condition, text].filter(Boolean).join(" ");
+  return [condition, edge.label].filter(Boolean).join(" ");
 }
 
 export function toFlow(
@@ -281,7 +380,15 @@ export function toFlow(
   const backEdges = findBackEdges(graph);
   const auto = layout(graph, backEdges);
   const starts = startNodeIds(graph);
+  const ends = new Set(graph.end_nodes);
+  const rows = vertical ? verticalLayout(auto) : null;
 
+  const exits = new Map<string, { choices: number; jumps: number }>();
+  for (const edge of graph.edges) {
+    const count = exits.get(edge.source) ?? { choices: 0, jumps: 0 };
+    if (edge.kind === "choice") count.choices++; else count.jumps++;
+    exits.set(edge.source, count);
+  }
   const nodes: FlowNode[] = graph.nodes.map((node) => {
     const position = auto.get(node.id)!;
     return {
@@ -290,42 +397,30 @@ export function toFlow(
       // Saved positions take priority; auto-layout fills nodes without one.
       position:
         saved.get(node.id) ??
-        (vertical
-          ? { x: position.y * 1.6, y: position.x }
-          : { x: position.x, y: position.y }),
+        rows?.get(node.id) ?? { x: position.x, y: position.y },
       data: {
         ...node,
         is_start: starts.has(node.id),
+        is_end: ends.has(node.id),
+        exits: exits.get(node.id),
       },
       style: { width: NODE_W, height: nodeHeight(node) },
     };
   });
 
-  const outgoingCount = new Map<string, number>();
-  for (const edge of graph.edges) {
-    outgoingCount.set(
-      edge.source,
-      (outgoingCount.get(edge.source) ?? 0) + 1
-    );
-  }
-
   let lane = 0;
   const edges: FlowEdge[] = graph.edges.map((edge) => {
     const isBackEdge = backEdges.has(edge.id);
-    const style = edgeStyle(edge, outgoingCount.get(edge.source)!);
+    const count = exits.get(edge.source)!;
+    const style = edgeStyle(edge, count.choices + count.jumps);
     return {
       id: edge.id,
       source: edge.source,
       target: edge.target,
       sourceHandle: "out",
       targetHandle: "in",
-      type: isBackEdge && !vertical ? "loop" : "default",
+      type: isBackEdge ? "loop" : "default",
       label: edgeLabel(edge),
-      labelStyle: {
-        transform: rotateLabels ? "rotate(-90deg)" : "none",
-        transformBox: "fill-box",
-        transformOrigin: "center",
-      },
       style: { ...style },
       markerEnd: { type: "arrowclosed", color: style.stroke },
       data: {
@@ -334,6 +429,7 @@ export function toFlow(
         backEdge: isBackEdge,
         lane: isBackEdge ? lane++ : 0,
         rotateLabels,
+        vertical,
       },
     };
   });

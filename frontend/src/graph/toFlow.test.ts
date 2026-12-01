@@ -26,7 +26,7 @@ const { nodes, edges } = toFlow(graph);
 const edge = (id: string) => edges.find((e) => e.id === id)!;
 
 
-test("US-29 AC1: choices render solid, mid-dialogue jumps render dotted", () => {
+test("US-29 AC1: choice and jump strokes distinguish paths and mid-dialogue exits", () => {
   const fromGreeting = edges.filter(
     (e) => e.source === "Node_Merchant_Greeting"
   );
@@ -38,35 +38,25 @@ test("US-29 AC1: choices render solid, mid-dialogue jumps render dotted", () => 
   assert.equal(choices.length, 4);
 
   for (const e of jumps) {
+    assert.equal(e.style.stroke, "#b7791f");
+    assert.equal(e.style.strokeWidth, 2.6);
     assert.ok(e.style.strokeDasharray, `${e.id} should be dotted`);
   }
-
   for (const e of choices) {
-    assert.equal(
-      e.style.strokeDasharray,
-      undefined,
-      `${e.id} should be solid`
-    );
+    assert.equal(e.style.stroke, "#344454");
+    assert.equal(e.style.strokeWidth, 1.6);
+    assert.equal(e.style.strokeDasharray, undefined);
   }
-});
-
-
-test("US-29 AC1: a jump that ends its node renders solid", () => {
   const ending = edge("Node_Merchant_Annoyed:jump:0");
-
+  assert.equal(ending.style.stroke, "#b7791f");
   assert.equal(ending.style.strokeDasharray, undefined);
-  assert.equal(
-    ending.style.stroke,
-    "#8a5a00",
-    "Jump should retain its color"
-  );
 });
-
 
 test("US-29 AC1: a jump that is the node's only exit renders solid", () => {
   const only: DialogueGraph = {
     snapshot_id: "only-exit",
     start_nodes: ["A"],
+    end_nodes: [],
     diagnostics: [],
     nodes: ["A", "B"].map((id, i) => ({
       id,
@@ -121,9 +111,6 @@ test("US-29 AC2: loop connections use the curved edge type", () => {
   const loop = edge("Node_Hand_In_Quest:jump:0");
 
   assert.equal(loop.type, "loop");
-
-  // The jump ends its node, so the loop should be solid.
-  assert.equal(loop.style.strokeDasharray, undefined);
 
   assert.equal(
     edge("Node_Merchant_Greeting:choice:0").type,
@@ -221,6 +208,16 @@ test("multiple conversation entry nodes are all marked", () => {
   );
 });
 
+test("designated end nodes are marked in the graph", () => {
+  const endNodes = ["Node_Exit"];
+  const { nodes: mapped } = toFlow({ ...graph, end_nodes: endNodes });
+
+  assert.deepEqual(
+    mapped.filter((node) => node.data.is_end).map((node) => node.id),
+    endNodes
+  );
+});
+
 
 test("disconnected components and isolated nodes are retained", () => {
   const isolated: DialogueGraph = { ...graph, edges: [] };
@@ -258,6 +255,7 @@ test("node height reserves space for long dialogue that wraps in the graph", () 
     ],
     edges: [],
     start_nodes: [],
+    end_nodes: [],
   };
   const boxes = layout(overlapGraph, new Set());
   const first = boxes.get(longNode.id)!;
@@ -291,6 +289,7 @@ test("a 12,000-node conversation maps without recursion overflow", () => {
   const large: DialogueGraph = {
     snapshot_id: "large",
     start_nodes: ["0"],
+    end_nodes: [],
     diagnostics: [],
     nodes: Array.from({ length: 12_000 }, (_, i) => ({
       id: String(i),

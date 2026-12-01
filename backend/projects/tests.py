@@ -538,6 +538,7 @@ class OpenProjectTests(ProjectAPITestCase):
         response = self.open_project(project_id)
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.json()["code"], "not_team_member")
         self.assertNotIn("markdown_source", response.json())
 
     def test_unauthenticated_request_returns_401(self):
@@ -671,6 +672,7 @@ class SaveProjectTests(ProjectAPITestCase):
         response = self.save_project(project_id, self.MARKDOWN, self.NODES)
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.json()["code"], "not_team_member")
         self.assertEqual(Project.objects.get(pk=project_id).revision, 1)
 
     def test_unauthenticated_request_returns_401(self):
@@ -1022,6 +1024,52 @@ class ExportProjectTests(ProjectAPITestCase):
         self.assertEqual((error["line"], error["node_id"]), (4, "Node_1"))
         self.assertEqual(error["detected_at"], body["detected_at"])
         self.assertEqual(error["snapshot_id"], body["snapshot_id"])
+        
+    def test_structural_error_in_the_export_is_blocked_with_its_field(self):
+        """US-17 AC2: a malformed export is blocked and names the failing field."""
+        from dialogue_graph import parse_markdown_to_ast
+
+        ast = parse_markdown_to_ast(self.VALID)
+        del ast["nodes"][0]["sequence"][0]["speaker"]
+        project_id = self.saved_project(self.VALID)
+
+        with mock.patch("projects.views.parse_markdown_to_ast", return_value=ast):
+            response = self.export_project(project_id)
+
+        self.assertEqual(response.status_code, status.HTTP_422_UNPROCESSABLE_ENTITY)
+        self.assertNotIn("Content-Disposition", response)
+        error = response.json()["diagnostics"][0]
+        self.assertEqual(error["field"], "nodes[0].sequence[0].speaker")
+        self.assertIn("nodes[0].sequence[0].speaker", error["message"])
+
+    def test_missing_choice_target_is_blocked_with_its_field(self):
+        """US-17 AC2: a parsed choice without a target gives 422, not 500."""
+        from dialogue_graph import parse_markdown_to_ast
+
+        markdown = '<!-- start: Node_1 -->\n# Node_1\nMerchant: Hi.\n* "Go" -> Node_1\n'
+        ast = parse_markdown_to_ast(markdown)
+        del ast["nodes"][0]["choices"][0]["target"]
+        project_id = self.saved_project(markdown)
+
+        with mock.patch("projects.views.parse_markdown_to_ast", return_value=ast):
+            response = self.export_project(project_id)
+
+        self.assertEqual(response.status_code, status.HTTP_422_UNPROCESSABLE_ENTITY)
+        self.assertNotIn("Content-Disposition", response)
+        fields = [item.get("field") for item in response.json()["diagnostics"]]
+        self.assertIn("nodes[0].choices[0].target", fields)
+
+    def test_broken_link_is_blocked_and_names_its_field(self):
+        """US-17 AC2: the 422 report names the field of the broken link."""
+        markdown = '<!-- start: Node_1 -->\n# Node_1\nMerchant: Hi.\n* "Go" -> Node_Missing\n'
+
+        response = self.export_project(self.saved_project(markdown))
+
+        self.assertEqual(response.status_code, status.HTTP_422_UNPROCESSABLE_ENTITY)
+        error = response.json()["diagnostics"][0]
+        self.assertEqual(error["field"], "nodes[0].choices[0].target")
+        self.assertIn("(field: nodes[0].choices[0].target)", error["message"])
+
 
     def test_new_project_without_markdown_fails_validation(self):
         response = self.export_project(self.create_project())
@@ -1067,6 +1115,7 @@ class ExportProjectTests(ProjectAPITestCase):
         response = self.export_project(project_id)
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.json()["code"], "not_team_member")
         self.assertNotIn("nodes", response.json())
 
     def test_unauthenticated_export_returns_401(self):
@@ -1146,6 +1195,7 @@ class ExportProjectTests(ProjectAPITestCase):
         response = self.export_unsaved(project_id, self.VALID)
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.json()["code"], "not_team_member")
 
     def test_unauthenticated_unsaved_export_returns_401(self):
         project_id = self.create_project()
@@ -1173,6 +1223,7 @@ class ExportCsrfTests(ProjectAPITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertTrue(response.json()["detail"].startswith("CSRF Failed"))
+        self.assertNotEqual(response.json().get("code"), "not_team_member")
 
     def test_cookie_post_with_csrf_exports(self):
         self.client.get("/")

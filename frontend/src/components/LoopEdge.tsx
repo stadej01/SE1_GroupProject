@@ -1,7 +1,10 @@
+import { useContext } from "react";
 import { BaseEdge, EdgeLabelRenderer, useNodes, type EdgeProps, type Edge } from "@xyflow/react";
-import { NODE_H, NODE_W, loopClearance, loopPath } from "../graph/toFlow";
+import { BESIDE_GAP, alongRun, labelMaxWidth } from "../graph/labels";
+import { EdgeLabelContext } from "./edgeLabels";
+import { NODE_H, NODE_W, loopClearance, loopPath, verticalLoopPath } from "../graph/toFlow";
 
-type LoopData = { kind: "choice" | "jump"; condition: string | null; backEdge: boolean; lane: number; rotateLabels?: boolean };
+type LoopData = { kind: "choice" | "jump"; condition: string | null; backEdge: boolean; lane: number; rotateLabels?: boolean; labelClass?: string; vertical?: boolean };
 
 /**
  * US-29 AC2. Clearance is computed from the nodes' *current* positions, so the
@@ -18,8 +21,15 @@ export function LoopEdge(props: EdgeProps<Edge<LoopData, "loop">>) {
     width: n.measured?.width ?? n.width ?? NODE_W,
     height: n.measured?.height ?? n.height ?? NODE_H,
   }));
-  const clearY = loopClearance(boxes, targetX, sourceX, lane);
-  const { path, labelX, labelY } = loopPath(sourceX, sourceY, targetX, targetY, clearY, lane);
+  const { path, points } = data?.vertical
+    ? verticalLoopPath(boxes, sourceX, sourceY, targetX, targetY, lane)
+    : loopPath(sourceX, sourceY, targetX, targetY, loopClearance(boxes, targetX, sourceX, lane), lane);
+  const steps = useContext(EdgeLabelContext);
+  const point = alongRun(points, steps.get(id) ?? 0.5);
+  const beside = Boolean(data?.vertical && !data?.rotateLabels);
+  const transform = beside
+    ? `translate(0, -50%) translate(${point.x + BESIDE_GAP}px, ${point.y}px)`
+    : `translate(-50%, -50%) translate(${point.x}px, ${point.y}px)${data?.rotateLabels ? " rotate(-90deg)" : ""}`;
 
   return (
     <>
@@ -27,8 +37,9 @@ export function LoopEdge(props: EdgeProps<Edge<LoopData, "loop">>) {
       {label && (
         <EdgeLabelRenderer>
           <div
-            className="dlg-edge-label nodrag nopan"
-            style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px) ${data?.rotateLabels ? "rotate(-90deg)" : ""}` }}
+            data-edge-id={id}
+            className={`dlg-edge-label nodrag nopan ${data?.labelClass ?? ""}`}
+            style={{ maxWidth: labelMaxWidth(Boolean(data?.vertical), Boolean(data?.rotateLabels)), transform }}
           >
             {label}
           </div>

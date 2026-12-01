@@ -55,26 +55,27 @@ function clearRatio(): void {
   catch { /* Nothing to clear. */ }
 }
 
-export function mountPanelDivider(workspace: HTMLElement, divider: HTMLElement): void {
+export function mountPanelDivider(workspace: HTMLElement, divider: HTMLElement, searchPanel: HTMLElement): void {
   const stacked = window.matchMedia(STACKED_LAYOUT);
   let ratio = readRatio();
   let grabOffset: number | null = null;
   let moved = false;
 
   const available = () => workspace.clientWidth - divider.offsetWidth;
-  const currentWidth = () => sourceWidthFromRatio(ratio, available());
+  const space = () => available() - searchPanel.offsetWidth;
+  const currentWidth = () => clampSourceWidth(ratio * available(), space());
 
   function apply() {
     if (stacked.matches) { workspace.style.removeProperty(WIDTH_VARIABLE); return; }
     const width = currentWidth();
-    const values = separatorValues(width, available());
+    const values = separatorValues(width, space());
     workspace.style.setProperty(WIDTH_VARIABLE, `${width}px`);
     divider.setAttribute("aria-valuenow", String(values.now));
     divider.setAttribute("aria-valuemin", String(values.min));
     divider.setAttribute("aria-valuemax", String(values.max));
   }
   function setWidth(width: number) {
-    ratio = clampSourceWidth(width, available()) / available();
+    ratio = clampSourceWidth(width, space()) / available();
     apply();
   }
 
@@ -106,14 +107,16 @@ export function mountPanelDivider(workspace: HTMLElement, divider: HTMLElement):
     apply();
   });
   divider.addEventListener("keydown", event => {
-    const width = widthAfterKey(event.key, event.shiftKey, currentWidth(), available());
+    const width = widthAfterKey(event.key, event.shiftKey, currentWidth(), space());
     if (width === null) return;
     event.preventDefault();
     setWidth(width);
     writeRatio(ratio);
   });
 
-  window.addEventListener("resize", apply);
+  const resize = new ResizeObserver(apply);
+  resize.observe(workspace);
+  resize.observe(searchPanel);
   stacked.addEventListener("change", apply);
   apply();
 }
