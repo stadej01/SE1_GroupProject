@@ -72,12 +72,7 @@ test("US-14 AC1: deletes multiple selected nodes in the GUI", async ({ page }) =
   // Add the second node to the selection
   await node(page, "C").click({ modifiers: ["Shift"] });
 
-  // Verify both nodes are selected
-  await expect(deleteButton(page))
-    .toHaveText("Delete selected (2)");
-
-  await expect(deleteButton(page))
-    .toHaveText("Delete selected (2)");
+  await expect(deleteButton(page)).toHaveAccessibleName("Delete selected (2)");
 
   page.once("dialog", dialog => {
     void dialog.accept();

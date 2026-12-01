@@ -1,17 +1,147 @@
 # Dialogue Scripting Tool
 
 A browser editor for writing dialogue as Markdown and arranging it as a node graph.
-Register, create a project, edit its dialogue, and save its text and node positions.
-Neon stores accounts, teams, projects, and node positions; a private GitHub repository stores Markdown and its history.
 
-People using the editor only register and log in. The database and repository below are for whoever runs the backend. By default each developer sets up their own, so one person's data never reaches another's. To skip that, see [Optional: use a shared `.env`](#optional-use-a-shared-env).
+[Open the editor on AWS](https://dialogue-test.rg0re63n82xy0.us-east-2.cs.amazonlightsail.com/) and sign in or create an account.
 
 ## Quick start
 
 ### Before you start
 
-Install Python **3.12** and Node.js **22.12 or newer** (with npm). Create free [Neon](https://console.neon.tech/) and [GitHub](https://github.com/) accounts.
-Open one terminal in the repository root: the folder containing `backend/`, `frontend/`, and `.env.example`. Keep this terminal open through all six steps.
+To run the editor locally, install Python **3.12** and Node.js **22.12 or newer** with npm. On Windows, include the Python launcher (`py`). Local startup requires no Neon account, GitHub token, or `.env` file.
+
+| Platform | Run from the repository root |
+| --- | --- |
+| macOS or Linux | `./start.sh` |
+| Windows PowerShell | `.\start.ps1` |
+
+If Windows blocks the script under its default execution policy, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\start.ps1` for this launch.
+
+The script installs dependencies, builds the frontend, and starts Django. Once the server is ready, open the [local editor](http://127.0.0.1:8767/).
+
+Local accounts and projects last until you stop the server with `Ctrl+C`. Export any dialogue you want to keep before stopping.
+
+## Create and save your first project
+
+In the browser, choose **Create an account**, enter your details, and submit. Registration creates your personal team.
+**You should see:** **Your projects**, your team, a **New project** form, and a **New team** form.
+
+Enter `My first dialogue` as the project name and click **Create project**.
+**You should see:** an empty Markdown box and an empty graph.
+
+Paste this into the Markdown box and click **Parse**:
+
+```markdown
+<!-- start: Node_Greeting -->
+# Node_Greeting
+<!-- category: shop, color: blue -->
+Merchant: Welcome, traveler.
+* "Browse the shop" -> Node_Shop
+
+# Node_Shop
+Merchant: Take your time.
+<<jump: Node_Greeting>>
+```
+
+**You should see:** two nodes, two connections, and a **START** label on `Node_Greeting`. Parsing completes without a dialog.
+
+Drag a node, click **Save**, wait for **Saved**, then refresh. The same Markdown, graph, and saved node positions should reappear.
+
+## Using the editor
+
+- **Parse** builds the graph. Editing Markdown clears the old graph until you parse again.
+- Click a node to mark its source lines and edit its fields. Click a connection to mark its line. Key presses then leave the Markdown alone; click in the Markdown box to edit it. **×** and **Cancel** close the details and discard changes that are not applied. While such changes exist, clicking an empty part of the graph or another node keeps the details open; otherwise an empty click closes them and a node click switches to that node.
+- **+ New node**, connection handles, and the controls under **Connections** edit the graph. **Parse** or **Save** applies those graph edits to Markdown.
+- **Save** stores Markdown and positions. Each successful save advances the revision. On AWS or with Neon and GitHub configured, saving a Markdown change also creates a GitHub commit under your display name.
+- Invalid Markdown can be saved. Parse shows errors and source lines to fix.
+- **Starting nodes** selects conversation entry nodes. **Layout**, under **View**, switches between horizontal and vertical graphs.
+- Drag the line between the two panels to resize them. Double-click it to restore the default width.
+- `Ctrl`/`⌘` + `Enter` parses; `Ctrl`/`⌘` + `S` saves.
+- The header shows the project's team and who is signed in. **← Projects** returns to that team on the home page. With unsaved text, graph edits, or moved nodes, it first asks whether to save or discard. Closing the tab, refreshing, and **Log out** use the browser's own prompt instead.
+- If a teammate saved after you opened the project, **Save** (or **Save and leave**) is refused and you stay in the editor with your text, graph edits, and positions. **Copy my Markdown** copies what you were saving, including graph edits not yet shown in the Markdown box; if the browser refuses, the text appears for you to copy by hand. **Load latest version** asks first, then replaces your unsaved Markdown and positions with the saved version. Editing pauses while it loads; if loading fails, nothing changes.
+
+## Teams and members
+
+Every project belongs to a team, and every member of a team can open and save its projects. All members have the same rights.
+
+- **New team** on the home page creates a team with you as its only member.
+- **Manage members** opens the team's roster. The **Projects** breadcrumb returns to that team on the home page.
+- Enter a registered email or select a colleague from **From your other teams**, then choose **Add member**. For an unregistered email, **Copy sign-up link** gives you the registration page to share.
+- **Remove** and **Leave team** ask for confirmation. When an open editor loses access, **Copy my Markdown** keeps the local text and applied graph edits before the member leaves the editor.
+- The last member cannot leave or be removed, even when two members try at the same moment.
+- People outside a team get `403` for its page and for any change to its members.
+
+Use `# Node_ID` for a node, `Speaker: text` for dialogue, `* "Choice" -> Node_ID` for a choice, and `<<jump: Node_ID>>` for a jump. Put `<!-- start: Node_ID -->` before the first heading to mark a starting node, and `<!-- end: Node_ID -->` before the first heading to mark a terminal node. A marked end node may have no outgoing choice or jump without producing a continuity warning. See [the merchant sample](fixtures/merchant.md) for a larger dialogue.
+
+### Changing the frontend
+
+In a second terminal, from `frontend/`, run `npm run dev` on either platform. It rebuilds files when you edit them. Refresh the Django page after a build.
+**You should see:** Vite watching for file changes. Run `npm ci` after dependency changes; run `npm run build` for a single build.
+
+## Run the tests
+
+**Never run tests with `config.settings_neon`.** Use the commands below from the repository root. They use local SQLite databases and memory storage.
+
+```bash
+cd backend
+source .venv/bin/activate
+python manage.py test --settings=config.settings_auth_test
+cd ../frontend
+npm run typecheck
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+<details>
+<summary>Windows PowerShell</summary>
+
+```powershell
+cd backend
+.\.venv\Scripts\Activate.ps1
+python manage.py test --settings=config.settings_auth_test
+cd ../frontend
+npm run typecheck
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+</details>
+
+**You should see:** Python tests finish with `OK`, frontend tests pass, typecheck exits successfully, and Playwright reports all tests passed.
+Playwright starts its own services: the existing editor tests use port 8765; project tests use port 8766 with `config.settings_e2e`. Their ignored `.sqlite3` files persist between runs. Project tests create unique accounts each time.
+
+### Team changes at the same moment
+
+SQLite cannot hold row locks between connections, so the tests for two members leaving or removing each other at once skip there. Run them against a local PostgreSQL server where you can create databases. Django creates and drops its own test database, and remote hosts are refused. From `backend/`, with the Python environment active:
+
+```bash
+export INTEGRATION_DATABASE_URL=postgresql://USER@127.0.0.1:5432/postgres
+python manage.py test teams.test_concurrency --settings=config.settings_postgres_test
+```
+
+<details>
+<summary>Windows PowerShell</summary>
+
+```powershell
+$env:INTEGRATION_DATABASE_URL = "postgresql://USER@127.0.0.1:5432/postgres"
+python manage.py test teams.test_concurrency --settings=config.settings_postgres_test
+```
+</details>
+
+**You should see:** `Ran 4 tests` and `OK`.
+
+### Saves from several backends
+
+SQLite and memory storage cannot prove the locks between backend processes. [This check](backend/tests/integration/check_concurrent_saves.py) starts two backends on a local PostgreSQL database and a test branch of a private repository. Its first lines explain the setup. Never point it at a database or branch that holds real data.
+
+**You should see:** `All integration checks passed.`
+
+## Optional setup for Neon and GitHub
+
+Use this setup to test persistent storage against a Neon database and a private GitHub content repository you maintain. From the repository root, follow the steps below.
 
 ### 1. Install dependencies and build the frontend
 
@@ -46,7 +176,7 @@ In the Neon console, create a project for your own development. Open **Connect**
 In your browser, [create a private repository](https://github.com/new) under your own account, separate from this source repository. Enable **Add a README file** to create its `main` branch.
 Open **Settings > Developer settings > Personal access tokens > Fine-grained tokens** and generate a token. Select your account as **Resource owner**, choose **Only select repositories**, and select the new repository. Set **Contents** to **Read and write**, then copy the token for step 4. [GitHub token guide](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens).
 
-The app does not start without this repository and token. A database and its repository belong together, because the database's paths and commit SHAs only make sense in that repository. Never change one of them and keep the other.
+The Neon configuration requires this repository and token. A database and its repository belong together, because the database's paths and commit SHAs only make sense in that repository. Never change one of them and keep the other.
 
 **You should see:** a private repository with a README on `main`, and a token with access to that repository.
 
@@ -92,7 +222,7 @@ From `backend/`, run this command on both platforms:
 python manage.py check --settings=config.settings_neon
 ```
 
-**You should see:** `System check identified no issues`. A missing value, or the template's secret key, is named here instead. Steps 5 and 6 check the database and GitHub connections.
+**You should see:** `System check identified no issues`. A missing value, or the template's secret key, is named here instead. Step 5 checks the database connection. Saving a project writes to the GitHub repository.
 
 ### 5. Create the tables and start the service
 
@@ -107,169 +237,29 @@ cd ..
 Then start the app:
 
 ```bash
-./start.sh
+./start.sh --neon
 ```
 
 <details>
 <summary>Windows PowerShell</summary>
 
 ```powershell
-.\start.ps1
+.\start.ps1 -Neon
 ```
 </details>
 
-The start script checks the configuration and pending migrations, then runs the full app. Neither script ever migrates a database: when `start` reports pending migrations, run `migrate` as above.
+The Neon startup checks the configuration and pending migrations. The database maintainer applies migrations explicitly with the commands above.
 
 **You should see:** migrations marked `OK` (or `No migrations to apply`), then `Starting development server at http://127.0.0.1:8000/`. Leave this terminal running and open [the app](http://127.0.0.1:8000/). The first page is **Log in**.
 
-### 6. Create and save your first project
-
-In the browser, choose **Create an account**, enter your details, and submit. Registration creates your personal team.
-**You should see:** **Your projects**, your team, and a **New project** form.
-
-Enter `My first dialogue` as the project name and click **Create project**.
-**You should see:** an empty Markdown box and an empty graph.
-
-Paste this into the Markdown box and click **Parse**:
-
-```markdown
-<!-- start: Node_Greeting -->
-# Node_Greeting
-<!-- category: shop, color: blue -->
-Merchant: Welcome, traveler.
-* "Browse the shop" -> Node_Shop
-
-# Node_Shop
-Merchant: Take your time.
-<<jump: Node_Greeting>>
-```
-
-**You should see:** two nodes, two connections, and a **START** label on `Node_Greeting`. Parsing completes without a dialog.
-
-Drag a node, click **Save**, wait for **Saved**, then refresh the page. Open your private GitHub repository and view its commits.
-**You should see:** the same Markdown, two nodes, two connections, and the saved positions. GitHub has a commit named `docs(dialogue): create "My first dialogue" r2 by <your display name>`, containing `teams/<team_id>/projects/<project_id>.md`.
-
-## Optional: use a shared `.env`
-
-To skip creating your own database and repository, ask the person who maintains a shared development environment for its complete `.env`. It is kept in the team's private location, never in this repository.
-
-1. Run step 1 of the Quick start.
-2. Put the file beside `README.md`. Keep every value in it, including `DJANGO_SECRET_KEY`.
-3. Run `./start.sh`, or `.\start.ps1` on Windows.
-4. Create your own account in the browser. Do not share accounts: commits show who saved.
-
-**You should see:** the **Log in** page, as in step 5.
-
-Everyone on a shared `.env` uses one database and one repository, each with their own local backend. What you save, and any migration or reset, affects the others. Only the maintainer runs `migrate`: if the start script reports pending migrations, ask them. When the credentials change, replace the file and restart.
-
-## Start again later
-
-If you pulled new code since the last run, run `./setup.sh` first, or `.\setup.ps1` on Windows. Then, from the repository root:
-
-```bash
-./start.sh
-```
-
-<details>
-<summary>Windows PowerShell</summary>
-
-```powershell
-.\start.ps1
-```
-</details>
-
-**You should see:** the server address. Open [the app](http://127.0.0.1:8000/), log in, and choose your project. Its text, graph, and positions load automatically. Stop the server with `Ctrl+C`.
-
-## Using the editor
-
-- **Parse** builds the graph. Editing Markdown clears the old graph until you parse again.
-- Click a node to mark its source lines and edit its fields. Click a connection to mark its line. Key presses then leave the Markdown alone; click in the Markdown box to edit it. **×** and **Cancel** close the details and discard changes that are not applied. While such changes exist, clicking an empty part of the graph or another node keeps the details open; otherwise an empty click closes them and a node click switches to that node.
-- **+ New node**, connection handles, and the controls under **Connections** edit the graph. **Parse** or **Save** applies those graph edits to Markdown.
-- **Save** stores Markdown and positions. Each successful save advances the revision. A Markdown change also creates a GitHub commit under your display name; moving nodes alone does not.
-- Invalid Markdown can be saved. Parse shows errors and source lines to fix.
-- **Starting nodes** selects conversation entry nodes. **Layout**, under **View**, switches between horizontal and vertical graphs.
-- Drag the line between the two panels to resize them. Double-click it to restore the default width.
-- `Ctrl`/`⌘` + `Enter` parses; `Ctrl`/`⌘` + `S` saves.
-- With unsaved text, graph edits, or moved nodes, **← Projects** asks whether to save or discard. Closing the tab, refreshing, and **Log out** use the browser's own prompt instead.
-
-Use `# Node_ID` for a node, `Speaker: text` for dialogue, `* "Choice" -> Node_ID` for a choice, and `<<jump: Node_ID>>` for a jump. Put `<!-- start: Node_ID -->` before the first heading to mark a starting node. See [the merchant sample](fixtures/merchant.md) for a larger dialogue.
-
-### Changing the frontend
-
-In a second terminal, from `frontend/`, run `npm run dev` on either platform. It rebuilds files when you edit them. Refresh the Django page after a build.
-**You should see:** Vite watching for file changes. Run `npm ci` after dependency changes; run `npm run build` for a single build.
-
-## Run the tests
-
-**Never run tests with `config.settings_neon`.** Use the commands below from the repository root. They use local SQLite databases and memory storage.
-
-```bash
-cd backend
-source .venv/bin/activate
-python manage.py test accounts teams config projects --settings=config.settings_auth_test
-python manage.py test editor --settings=config.settings
-python -m unittest discover -s tests -p 'test_*.py'
-cd ../frontend
-npm run typecheck
-npm test
-npm run build
-npx playwright install chromium
-npm run test:e2e
-```
-
-<details>
-<summary>Windows PowerShell</summary>
-
-```powershell
-cd backend
-.\.venv\Scripts\Activate.ps1
-python manage.py test accounts teams config projects --settings=config.settings_auth_test
-python manage.py test editor --settings=config.settings
-python -m unittest discover -s tests -p 'test_*.py'
-cd ../frontend
-npm run typecheck
-npm test
-npm run build
-npx playwright install chromium
-npm run test:e2e
-```
-</details>
-
-**You should see:** Python tests finish with `OK`, frontend tests pass, typecheck exits successfully, and Playwright reports all tests passed.
-Playwright starts its own services: the existing editor tests use port 8765; project tests use port 8766 with `config.settings_e2e`. Their ignored `.sqlite3` files persist between runs. Project tests create unique accounts each time.
-
-For a manual browser check without cloud services, use `config.settings_e2e`. From `backend/`, with the Python environment active and the frontend built:
-
-```bash
-export DJANGO_DATABASE_PATH="$PWD/manual-e2e.sqlite3"
-python manage.py migrate --settings=config.settings_e2e
-python manage.py runserver 127.0.0.1:8766 --settings=config.settings_e2e
-```
-
-<details>
-<summary>Windows PowerShell</summary>
-
-```powershell
-$env:DJANGO_DATABASE_PATH = "$PWD/manual-e2e.sqlite3"
-python manage.py migrate --settings=config.settings_e2e
-python manage.py runserver 127.0.0.1:8766 --settings=config.settings_e2e
-```
-</details>
-
-**You should see:** the login page at [port 8766](http://127.0.0.1:8766/). This mode uses SQLite and memory storage; saved Markdown lasts for one server run. Close this terminal when finished.
-
-### Saves from several backends
-
-SQLite and memory storage cannot prove the locks between backend processes. [This check](backend/tests/integration/check_concurrent_saves.py) starts two backends on a local PostgreSQL database and a test branch of a private repository. Its first lines explain the setup. Never point it at a database or branch that holds real data.
-
-**You should see:** `All integration checks passed.`
+After pulling new code, rerun the setup script to rebuild the frontend before starting in Neon mode. Follow [Create and save your first project](#create-and-save-your-first-project) to check the editor. On a Markdown save, the content repository records the change under your display name.
 
 ## If something goes wrong
 
 | What you see | What to do |
 | --- | --- |
-| `(projects.E001)` with a setting's name | Fill in that value in `.env`, beside `README.md`, as in step 4. With a shared `.env`, check the file you received. Start again. |
-| `The database has unapplied migrations` | In your own environment, confirm `DATABASE_URL` and run `migrate` as in step 5. With a shared `.env`, ask its maintainer. |
+| `(projects.E001)` with a setting's name | For Neon mode, fill in that value in `.env` as described in step 4 of the optional setup. |
+| `The database has unapplied migrations` | In Neon mode, ask the database maintainer to confirm `DATABASE_URL` and apply the migrations in step 5. |
 | `Could not read the database` | Replace `DATABASE_URL` with the direct connection string from Neon Connect, including `sslmode=require`, then start again. |
 | The merchant example opens without login | Stop the server and run `./start.sh`, or `.\start.ps1` on Windows. |
 | `Frontend assets are missing` | Run `./setup.sh`, or `.\setup.ps1` on Windows, then refresh. |
@@ -284,21 +274,22 @@ SQLite and memory storage cannot prove the locks between backend processes. [Thi
 | Module | Use |
 | --- | --- |
 | `config.settings_neon` | Local app with accounts, teams, projects, Neon, and GitHub |
-| `config.settings_auth_test` | Automated account and project tests with temporary SQLite |
-| `config.settings_e2e` | Browser checks with file-based SQLite and memory storage |
+| `config.settings_auth_test` | All automated backend tests with temporary SQLite |
+| `config.settings_e2e` | Local startup and browser checks with SQLite and in-memory dialogue storage |
 | `config.settings_integration` | Lock checks with a local PostgreSQL and a test branch |
-| `config.settings` | Old SQLite editor demo and its tests; `manage.py` default |
+| `config.settings_postgres_test` | Team lock tests with a local PostgreSQL |
+| `config.settings` | Old SQLite editor demo; `manage.py` default |
 
-`manage.py` alone starts the old demo, so include `--settings=config.settings_neon` when you run it for the full app. Only the test settings use memory storage.
+`manage.py` alone starts the old demo, so use the start script to run the full editor locally.
 
 ### Main files
 
 | Path | Purpose |
 | --- | --- |
 | [setup.sh](setup.sh), [setup.ps1](setup.ps1) | Install dependencies and build the frontend |
-| [start.sh](start.sh), [start.ps1](start.ps1) | Check the configuration and start the full app |
+| [start.sh](start.sh), [start.ps1](start.ps1) | Build and start the local editor, or start the configured Neon app |
 | [backend/accounts/](backend/accounts/) | Email accounts, token login, and registration |
-| [backend/teams/](backend/teams/) | Teams and membership |
+| [backend/teams/](backend/teams/) | Teams, membership, and the team pages |
 | [backend/projects/](backend/projects/) | Project pages, API, positions, and GitHub storage |
 | [backend/config/](backend/config/) | Settings and shared routes |
 | [backend/editor/](backend/editor/) | Editor page, assets, and parse endpoint |
@@ -316,16 +307,85 @@ The login page sends the email and password to `POST /api/v1/auth/login`. It ret
 | --- | --- |
 | `POST /api/v1/auth/login` | Sign in with `email` and `password`; returns `token`, `user`, and `teams` with their projects |
 | `POST /api/v1/projects` | Create with `name` and `team_id`; returns `201` |
-| `GET /api/v1/projects/<project_id>` | Read Markdown, `revision`, and `layout_data` |
+| `GET /api/v1/projects/<project_id>` | Read Markdown, `revision`, `layout_data`, and `comments` |
 | `PUT /api/v1/projects/<project_id>/save` | Send `markdown_source`, `layout_data.nodes`, and `base_revision`; returns the new revision |
 | `GET /api/v1/projects/<project_id>/export` | Compile the saved Markdown into an indented JSON AST download; returns `422` with a timestamped error log when the Markdown has errors |
 | `POST /api/v1/projects/<project_id>/export` | Same as above, for `markdown_source` sent in the request (unsaved editor text); saves nothing |
+| `GET /api/v1/projects/<project_id>/comments` | List the project's review comments, oldest first |
+| `POST /api/v1/projects/<project_id>/comments` | Add a comment with `node_id` and `body`; returns `201`, or `404` when the node is not in the saved Markdown |
+| `PUT /api/v1/projects/<project_id>/comments/<comment_id>` | Change the `body` of your own comment; sets `edited_at` |
+| `DELETE /api/v1/projects/<project_id>/comments/<comment_id>` | Delete your own comment |
+
+Each comment has `comment_id`, `project_id`, `node_id`, `author_id`, `author_name`, `body`, `created_at`, and `edited_at`. Comments never change the Markdown, the revision, or the content repository, and they are left out of the export. Only team members can read or add them; only the author can change or delete one (others get `403`).
 
 A stale save returns `409`. Failed storage reads or writes return `503`, as does waiting too long for another save to the same branch. The editor displays the reason and keeps unsaved text available.
 
+#### Export format and schema version
+
+The export (`GET` or `POST /api/v1/projects/<project_id>/export`) is a JSON file. Its first key is `schema_version`, currently `"1.0"`, so anyone reading the file can check compatibility before using it. The version is the constant `SCHEMA_VERSION` in [backend/dialogue_graph/compiler.py](backend/dialogue_graph/compiler.py). It never changes by itself: change it only when the shape of the export changes.
+
+The file has four top-level keys: `schema_version`, `snapshot_id`, `start_nodes`, and `nodes`. Each node has an `id`, `metadata`, `sequence` (dialogue lines, jumps, and `[set: ...]` mutations in written order), and `choices`. `condition` and `line_id` are `null` when a line has none. [backend/dialogue_graph/export_schema.py](backend/dialogue_graph/export_schema.py) lists every field and type.
+
+Before sending the file, the server checks the script (duplicate node IDs, missing jump or choice targets, blank choice text, missing starting nodes), then checks the finished JSON against that schema. If either check fails, no file is created and the server returns `422` with a timestamped error log. Each error that comes from a field includes its path in `field`, and the message names it too:
+
+```json
+{
+  "ok": false,
+  "detected_at": "2026-11-29T17:12:00.000000Z",
+  "snapshot_id": "…",
+  "diagnostics": [
+    {
+      "severity": "error",
+      "message": "Target node Node_Missing does not exist in this document (field: nodes[0].choices[0].target).",
+      "line": 4,
+      "node_id": "Node_A",
+      "field": "nodes[0].choices[0].target"
+    }
+  ]
+}
+```
+
+A field that is missing or has the wrong type in the finished JSON is reported the same way. For example, a choice with no `target` returns `422` with `field` set to `nodes[0].choices[0].target`.
+
+Warnings, such as a script with no starting node, do not block the export. They come back in the `X-Dialogue-Warnings` header.
+
+**Changing the export format.** Edit `export_schema.py` and `compiler.py`, then raise `SCHEMA_VERSION`. Regenerate [fixtures/merchant.export.json](fixtures/merchant.export.json), which `backend/tests/test_export_schema.py` compares with the real export, and update the tests that spell out the version. From the repository root:
+
+```bash
+cd backend
+python - <<'EOF'
+import json
+from pathlib import Path
+from dialogue_graph import compile_to_json, parse_markdown_to_ast
+root = Path("..")
+markdown = (root / "fixtures" / "merchant.md").read_text(encoding="utf-8")
+export, _ = compile_to_json(parse_markdown_to_ast(markdown))
+text = json.dumps(export, indent=2, ensure_ascii=False) + "\n"
+(root / "fixtures" / "merchant.export.json").write_text(text, encoding="utf-8", newline="\n")
+EOF
+```
+
+<details>
+<summary>Windows PowerShell</summary>
+
+```powershell
+cd backend
+@'
+import json
+from pathlib import Path
+from dialogue_graph import compile_to_json, parse_markdown_to_ast
+root = Path("..")
+markdown = (root / "fixtures" / "merchant.md").read_text(encoding="utf-8")
+export, _ = compile_to_json(parse_markdown_to_ast(markdown))
+text = json.dumps(export, indent=2, ensure_ascii=False) + "\n"
+(root / "fixtures" / "merchant.export.json").write_text(text, encoding="utf-8", newline="\n")
+'@ | python -
+```
+</details>
+
 #### Use a token from a terminal
 
-Start the app first. Sign in with your account:
+The examples below use the Neon configuration on port 8000. For the local editor, use port 8767 and your local account.
 
 ```bash
 curl -s -X POST http://127.0.0.1:8000/api/v1/auth/login \
@@ -396,10 +456,10 @@ order by n.node_id;
 
 **You should see:** one row per saved node, with the project's revision, GitHub commit SHA, and coordinates.
 
-### Add another person to a team
+### Django admin
 
-From `backend/`, with the Python environment active, run `python manage.py createsuperuser --settings=config.settings_neon` on either platform and enter the requested details.
-**You should see:** `Superuser created successfully.` Start the service with the Quick start command, then sign in at [Django admin](http://127.0.0.1:8000/admin/).
+Members are normally added on the team page. Django admin can also edit teams and memberships. From `backend/`, with the Python environment active, run `python manage.py createsuperuser --settings=config.settings_neon` on either platform and enter the requested details.
+**You should see:** `Superuser created successfully.` Start with `./start.sh --neon` or `.\start.ps1 -Neon`, then sign in at [Django admin](http://127.0.0.1:8000/admin/).
 
 ![Django admin login](docs/images/project-api/admin-login.png)
 
@@ -423,7 +483,7 @@ python manage.py reset_dialogue_data --database-host HOST --database-name NAME -
 
 A reset removes the app's files in one ordinary commit, then clears accounts, teams, projects, positions, sessions, and admin logs in one transaction. It keeps the Git history, other files, the schema, migrations, permissions, and ID sequences. It stops if the database or branch changed after the inventory. To recover, restore the backup with `pg_restore` and run `restore_dialogue_files` with the same target and manifest: the two sides must match.
 
-After a reset nobody can sign in. Everyone registers again, and someone must run `createsuperuser` again, as in [Add another person to a team](#add-another-person-to-a-team), before anyone can use Django admin.
+After a reset nobody can sign in. Everyone registers again, and someone must run `createsuperuser` again, as in [Django admin](#django-admin), before anyone can use Django admin.
 
 ### Old SQLite demo
 
@@ -448,9 +508,12 @@ python manage.py runserver 127.0.0.1:8000 --settings=config.settings
 
 - The parser uses a regex prototype. The planned Lark parser and full dialogue language are pending.
 - Export compiles the last saved revision. With unsaved changes, the editor asks whether to save first or to export the editor text without saving. The JSON has no top-level `variables` list yet, because the dialogue script has no variable declarations. `[set: ...]` lines are exported in each node's `sequence`.
+- The export's schema check is a short hand-written checker in `export_schema.py`, not a JSON Schema library. The version is `1.0`; the design document's API example shows `1.0.0`.
 - Save stores text and positions without running the parser. Its `diagnostics` stays empty; positions for deleted nodes remain stored.
+- Comments stay stored when their node is removed or renamed, and come back if a node with that ID returns. The editor only shows comments for nodes in the graph. Cleanup will be added together with position cleanup. Other people's new comments appear after **Refresh comments** or reopening the project.
 - Layout direction resets when a project reopens.
 - Browsers do not allow a custom dialog when a tab closes. Only **← Projects** offers save or discard; other ways of leaving use the browser's built-in prompt.
 - Write the first node of a new project in Markdown before adding more nodes through the graph.
 - **Log out** clears the cookie in that browser only. A token copied elsewhere stays valid until it expires.
+- **Add member** tells any signed-in team member whether an email has an account.
 - The service targets local development and demos. Registration is open.
