@@ -1,10 +1,10 @@
-import json
 """Compile a validated AST into the JSON export.
 
 The export holds narrative data only. Editor data such as source line numbers,
 node positions, and review comments is left out.
 """
 
+import json
 from datetime import datetime, timezone
 
 from .export_schema import CHOICE_FIELDS, SEQUENCE_ITEMS, validate_export
@@ -12,43 +12,18 @@ from .validator import GraphValidationError, validate_graph_integrity
 
 SCHEMA_VERSION = "1.0"
 
-def _sequence_item(item, variables, node_id):
-    """Copy one dialogue line, jump, or mutation without its editor-only line number."""
-
-    if item["type"] == "dialogue":
-        return {
-            "type": "dialogue",
-            "speaker": item["speaker"],
-            "text": item["text"],
-            "line_id": item["line_id"]
-        }
-
-    if item["type"] == "jump":
-        return {
-            "type": "jump",
-            "target": item["target"],
-            "condition": item["condition"]
-        }
-
-    if item["type"] == "mutation":
-        result = {
-            "type": "mutation",
-            "op": item["op"],
-            "var": item["var"],
-            "expr": item["expr"]
-        }
 
 def _pick(source, keys):
     """Copy the listed keys that exist, in order; a missing one is left for the schema check."""
     return {key: source[key] for key in keys if key in source}
 
 
-def _sequence_item(item):
+def _sequence_item(item, variables, node_id):
     """Copy one dialogue line, jump, or mutation without its editor-only line number."""
     kind = item.get("type")
     fields = SEQUENCE_ITEMS.get(kind, {}) if isinstance(kind, str) else {}
-    return _pick(item, ("type", *fields))
-
+    result = _pick(item, ("type", *fields))
+    if kind == "mutation" and "var" in item:
         scope = None
 
         for variable in variables:
@@ -65,49 +40,11 @@ def _sequence_item(item):
         if scope is not None:
             result["scope"] = scope
 
-        return result
-    raise ValueError(f'Unknown sequence item type {item["type"]!r}.')
+    return result
+
 
 def _choice(choice, variables, node_id):
-    result = {
-        "text": choice["text"],
-        "target": choice["target"],
-        "condition": choice["condition"],
-        "line_id": choice["line_id"]
-def _choice(choice):
-    return _pick(choice, CHOICE_FIELDS)
-
-
-def _node(node):
-    built = _pick(node, ("id", "metadata"))
-    if isinstance(built.get("metadata"), dict):
-        built["metadata"] = dict(built["metadata"])
-    if "sequence" in node:
-        built["sequence"] = [_sequence_item(item) for item in node["sequence"]]
-    if "choices" in node:
-        built["choices"] = [_choice(choice) for choice in node["choices"]]
-    return built
-
-
-def _schema_diagnostic(ast, issue):
-    """Turn a schema issue into a diagnostic with the Markdown line and node when known."""
-    path = issue["path"]
-    node_id = line = None
-    try:
-        if len(path) > 1 and path[0] == "nodes":
-            node = ast["nodes"][path[1]]
-            node_id, line = node.get("id"), node.get("source_line")
-            if len(path) > 3 and path[2] in ("sequence", "choices"):
-                line = node[path[2]][path[3]].get("source_line", line)
-    except (IndexError, KeyError, TypeError, AttributeError):
-        pass
-    return {
-        "severity": "error",
-        "line": line,
-        "node_id": node_id,
-        "field": issue["field"],
-        "message": f'Export schema error at {issue["field"]}: {issue["message"]}.',
-    }
+    result = _pick(choice, CHOICE_FIELDS)
 
     effects = []
 
@@ -141,6 +78,7 @@ def _schema_diagnostic(ast, issue):
 
     return result
 
+
 def _variable(variable):
     raw = variable["initial_value"]
 
@@ -165,11 +103,46 @@ def _variable(variable):
 
     return result
 
+
+def _node(node, variables):
+    node_id = node.get("id")
+    built = _pick(node, ("id", "metadata"))
+    if isinstance(built.get("metadata"), dict):
+        built["metadata"] = dict(built["metadata"])
+    if "sequence" in node:
+        built["sequence"] = [_sequence_item(item, variables, node_id) for item in node["sequence"]]
+    if "choices" in node:
+        built["choices"] = [_choice(choice, variables, node_id) for choice in node["choices"]]
+    return built
+
+
+def _schema_diagnostic(ast, issue):
+    """Turn a schema issue into a diagnostic with the Markdown line and node when known."""
+    path = issue["path"]
+    node_id = line = None
+    try:
+        if len(path) > 1 and path[0] == "nodes":
+            node = ast["nodes"][path[1]]
+            node_id, line = node.get("id"), node.get("source_line")
+            if len(path) > 3 and path[2] in ("sequence", "choices"):
+                line = node[path[2]][path[3]].get("source_line", line)
+    except (IndexError, KeyError, TypeError, AttributeError):
+        pass
+    return {
+        "severity": "error",
+        "line": line,
+        "node_id": node_id,
+        "field": issue["field"],
+        "message": f'Export schema error at {issue["field"]}: {issue["message"]}.',
+    }
+
+
 def _name_field(item):
     """Put the failing field's path in an error's message, for the export report."""
     if item["severity"] == "error" and item.get("field"):
         return {**item, "message": f'{item["message"].rstrip(".")} (field: {item["field"]}).'}
     return item
+
 
 def compile_to_json(ast):
     """Return the export for a valid AST.
@@ -182,27 +155,16 @@ def compile_to_json(ast):
     if any(item["severity"] == "error" for item in diagnostics):
         raise GraphValidationError([_name_field(item) for item in diagnostics])
 
+    variables = ast.get("variables", [])
     export = {
         "schema_version": SCHEMA_VERSION,
         **_pick(ast, ("snapshot_id",)),
         "start_nodes": list(ast.get("start_nodes", [])),
-        "variables": [_variable(var) for var in ast.get("variables", [])],
-        "nodes": [
-            {
-                "id": node["id"],
-                "metadata": dict(node["metadata"]),
-                "sequence": [
-                    _sequence_item(item, ast.get("variables", []), node["id"])
-                    for item in node["sequence"]
-                    ],
-                "choices": [
-                    _choice(choice, ast.get("variables", []), node["id"])
-                    for choice in node["choices"]],
-            }
-            for node in ast["nodes"]
-        ],
-        "nodes": [_node(node) for node in ast["nodes"]],
+        "nodes": [_node(node, variables) for node in ast["nodes"]],
     }
+    if variables:
+        export["variables"] = [_variable(var) for var in variables]
+
     schema_issues = validate_export(export)
     if schema_issues:
         raise GraphValidationError(
