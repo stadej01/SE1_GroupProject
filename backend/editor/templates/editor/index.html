@@ -9,8 +9,29 @@
 <body>
   <main id="editor" data-sync-url="{{ sync_url }}" data-save-url="{{ save_url }}" data-continuity-url="{{ continuity_url }}"{% if export_url %} data-export-url="{{ export_url }}"{% endif %} data-open-url="{{ open_url }}" data-revision="{{ revision }}" data-csrf-cookie="{{ csrf_cookie_name }}"{% if login_url %} data-login-url="{{ login_url }}"{% endif %}{% if comments_url %} data-comments-url="{{ comments_url }}" data-user-id="{{ user_id }}"{% endif %}>
     <header class="app-header">
-      <div class="app-identity">{% if project %}<nav aria-label="Project navigation"><a id="back-to-projects" class="back-link" href="{{ home_url }}">← Projects</a></nav><span class="crumb-separator" aria-hidden="true">/</span><span id="project-team" class="team-name" title="{{ project.team.name }}"><span class="visually-hidden">Team: </span>{{ project.team.name }}</span><span class="crumb-separator" aria-hidden="true">/</span>{% endif %}<h1{% if project %} title="{{ project.name }}"{% endif %}>{% if project %}{{ project.name }}{% else %}Dialogue editor{% endif %}</h1></div>
-      <div class="actions"><span id="save-status" class="save-status" role="status">{% if open_url %}Opening project…{% else %}Draft loaded{% endif %}</span><button id="save-button" class="primary" type="button" disabled>{% if open_url %}Save{% else %}Save draft{% endif %}</button>{% if export_url %}<button id="export-button" type="button" disabled>Export JSON</button>{% endif %}{% if project %}<span id="current-user" class="current-user" title="{{ user.email }}"><span class="visually-hidden">Signed in as </span>{{ user.display_name }}</span><form id="logout-form" method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit">Log out</button></form>{% endif %}</div>
+      <div class="app-identity">
+        {% if project %}<nav aria-label="Project navigation"><a id="back-to-projects" class="back-link" href="{{ home_url }}">← Projects</a></nav><span class="crumb-separator" aria-hidden="true">/</span><span id="project-team" class="team-name" title="{{ project.team.name }}"><span class="visually-hidden">Team: </span>{{ project.team.name }}</span><span class="crumb-separator" aria-hidden="true">/</span>{% endif %}<h1{% if project %} title="{{ project.name }}"{% endif %}>{% if project %}{{ project.name }}{% else %}Dialogue editor{% endif %}</h1>
+      </div>
+      <div class="actions" role="group" aria-label="Document actions">
+        <button id="find-dialogue" type="button" aria-label="Find in dialogue" aria-expanded="false" aria-pressed="false" title="Find in dialogue (Ctrl/⌘+F)" aria-controls="dialogue-search" disabled><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
+        <span id="save-status" class="save-status" role="status">{% if open_url %}Opening project…{% else %}Draft loaded{% endif %}</span>
+        {% if export_url %}<button id="export-button" type="button" disabled>Export JSON</button>{% endif %}
+        <button id="save-button" class="primary" title="Save (Ctrl/⌘+S)" type="button" disabled>{% if open_url %}Save{% else %}Save draft{% endif %}</button>
+        {% if project %}<span id="current-user" class="current-user" title="{{ user.email }}"><span class="visually-hidden">Signed in as </span>{{ user.display_name }}</span>{% endif %}
+      </div>
+      {% if project %}
+      {% with account_name=user.display_name|default:user.email %}
+      <div class="editor-account">
+        <button id="account-trigger" class="account-avatar" type="button" popovertarget="editor-account-menu" aria-label="Account: {{ account_name }}" title="{{ account_name }}">{{ account_name|first|upper }}</button>
+        <div id="editor-account-menu" popover="auto">
+          <div class="account-details"><strong>{{ account_name }}</strong><span>{{ user.email }}</span></div>
+          <form id="logout-form" method="post" action="{% url 'accounts:logout' %}">
+            {% csrf_token %}<button type="submit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 20H5V4h4m6 12 4-4-4-4m4 4H9"/></svg>Log out</button>
+          </form>
+        </div>
+      </div>
+      {% endwith %}
+      {% endif %}
     </header>
     {% if project %}
     <section id="conflict-panel" class="conflict-panel" aria-label="Recover from save conflict" hidden>
@@ -26,16 +47,17 @@
     {% endif %}
     <div id="workspace" class="workspace">
       <section class="source-panel panel" aria-labelledby="source-heading">
-        <header class="panel-header"><div class="panel-title"><h2 id="source-heading"><label for="markdown-source">Markdown</label></h2><span id="line-count" class="badge"></span></div><button id="parse-button" type="button" aria-label="Parse Markdown" disabled>Parse</button></header>
-        <div class="source-editor"><pre id="line-numbers" class="line-numbers" aria-hidden="true">1</pre><textarea id="markdown-source" aria-describedby="source-help" spellcheck="false" wrap="off"{% if open_url %} disabled{% endif %}>{{ markdown_source }}</textarea></div>
-        <footer class="source-footer"><span id="source-selection">Select a node to find its source.</span><span id="source-help">Ctrl / ⌘ + Enter to parse</span></footer>
+        <header class="panel-header"><div class="panel-title"><h2 id="source-heading"><label for="markdown-source">Markdown</label></h2><span id="line-count" class="badge"></span></div><button id="parse-button" type="button" aria-label="Parse Markdown" title="Parse Markdown (Ctrl/⌘+Enter)" disabled>Parse</button></header>
+        <div class="source-editor"><pre id="line-numbers" class="line-numbers" aria-hidden="true">1</pre><textarea id="markdown-source" spellcheck="false" wrap="off"{% if open_url %} disabled{% endif %}>{{ markdown_source }}</textarea></div>
+        <footer class="source-footer"><span id="source-selection">Ln 1, Col 1</span></footer>
       </section>
       <div id="panel-divider" class="panel-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize Markdown and graph panels" aria-valuenow="38" aria-valuemin="0" aria-valuemax="100"></div>
       <section class="graph-panel panel" aria-labelledby="graph-heading">
         <header id="graph-panel-header" class="panel-header"><h2 id="graph-heading" class="visually-hidden">Dialogue graph</h2></header>
         <div id="graph-root" class="graph-root"><div class="empty-state"><span class="empty-glyph" aria-hidden="true">↳</span><h3>Your story, connected.</h3><p>Parse the Markdown to see dialogue nodes, choices, and jumps.</p></div></div>
-        <footer class="graph-footer"><span class="graph-summary"><span id="parse-status" role="status">Ready to parse</span><span aria-hidden="true">·</span><span id="graph-count">Not parsed</span></span><span>Drag to arrange · Scroll to zoom</span></footer>
+        <footer class="graph-footer"><span class="graph-summary"><span id="parse-status" role="status">Ready to parse</span><span aria-hidden="true">·</span><span id="graph-count">Not parsed</span></span></footer>
       </section>
+      <aside id="dialogue-search" hidden></aside>
     </div>
     <section id="diagnostics-panel" class="diagnostics" aria-labelledby="diagnostics-heading" hidden><h2 id="diagnostics-heading">Markdown needs attention</h2><p id="diagnostics-help">You can still save this {% if open_url %}project{% else %}draft{% endif %}. Fix these issues before generating the graph.</p><ul id="diagnostics"></ul></section>
     <div hidden>{% csrf_token %}</div>
@@ -43,7 +65,7 @@
     <dialog id="leave-dialog" class="leave-dialog" aria-labelledby="leave-dialog-title" aria-describedby="leave-dialog-help">
       <h2 id="leave-dialog-title">Save your changes before leaving?</h2>
       <p id="leave-dialog-help">This project has unsaved changes. If you discard them, they cannot be restored.</p>
-      <div class="leave-dialog-actions"><button id="leave-discard" type="button">Discard changes</button><button id="leave-cancel" type="button">Cancel</button><button id="leave-save" class="primary" type="button" autofocus>Save and leave</button></div>
+      <div class="leave-dialog-actions"><button id="leave-cancel" type="button">Cancel</button><button id="leave-discard" type="button">Discard changes</button><button id="leave-save" class="primary" type="button" autofocus>Save and leave</button></div>
     </dialog>
     <dialog id="load-latest-dialog" class="leave-dialog" aria-labelledby="load-latest-title" aria-describedby="load-latest-help">
       <h2 id="load-latest-title">Load the latest version?</h2>
