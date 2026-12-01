@@ -1,0 +1,36 @@
+import { useContext } from "react";
+import { BaseEdge, EdgeLabelRenderer, Position, getBezierPath, type EdgeProps } from "@xyflow/react";
+import { bezierPoint, labelMaxWidth } from "../graph/labels";
+import { EdgeLabelContext } from "./edgeLabels";
+
+export function LabeledEdge(props: EdgeProps) {
+  const {
+    id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition,
+    style, markerEnd, label, data, interactionWidth,
+  } = props;
+  const [path] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition });
+  const steps = useContext(EdgeLabelContext);
+  const vertical = sourcePosition === Position.Bottom;
+  const point = bezierPoint(sourceX, sourceY, targetX, targetY, vertical, steps.get(id) ?? 0.5);
+  const rotated = Boolean((data as { rotateLabels?: boolean } | undefined)?.rotateLabels);
+
+  return (
+    <>
+      <BaseEdge id={id} path={path} style={style} markerEnd={markerEnd} interactionWidth={interactionWidth} />
+      {label && (
+        <EdgeLabelRenderer>
+          <div
+            data-edge-id={id}
+            className={`dlg-edge-label nodrag nopan ${data?.labelClass ?? ""}`}
+            style={{
+              maxWidth: labelMaxWidth(vertical, rotated),
+              transform: `translate(-50%, -50%) translate(${point.x}px, ${point.y}px)${rotated ? " rotate(-90deg)" : ""}`,
+            }}
+          >
+            {label}
+          </div>
+        </EdgeLabelRenderer>
+      )}
+    </>
+  );
+}

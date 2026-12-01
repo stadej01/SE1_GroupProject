@@ -1,0 +1,198 @@
+{
+  "schema_version": "1.0",
+  "snapshot_id": "47d91ed13c3c1546f6bcf3d9bcd996cbc7bc21e35e39311ae98f558feb51fb94",
+  "start_nodes": [
+    "Node_Merchant_Greeting"
+  ],
+  "nodes": [
+    {
+      "id": "Node_Merchant_Greeting",
+      "metadata": {
+        "category": "shop",
+        "color": "blue"
+      },
+      "sequence": [
+        {
+          "type": "dialogue",
+          "speaker": "Merchant",
+          "text": "Ah, welcome back, traveler!",
+          "line_id": "dlg_mrc_001"
+        },
+        {
+          "type": "mutation",
+          "op": "set",
+          "var": "visited_merchant",
+          "expr": "true"
+        },
+        {
+          "type": "mutation",
+          "op": "set",
+          "var": "talk_count",
+          "expr": "talk_count + 1"
+        },
+        {
+          "type": "dialogue",
+          "speaker": "Merchant",
+          "text": "I've been organizing my stock all morning.",
+          "line_id": "dlg_mrc_002"
+        },
+        {
+          "type": "jump",
+          "target": "Node_Merchant_Annoyed",
+          "condition": "talk_count > 5"
+        },
+        {
+          "type": "dialogue",
+          "speaker": "Merchant",
+          "text": "What can I do for you today?",
+          "line_id": "dlg_mrc_003"
+        }
+      ],
+      "choices": [
+        {
+          "text": "I'll buy the enchanted dagger (50 Gold).",
+          "target": "Node_Buy_Dagger",
+          "condition": "gold >= 50",
+          "line_id": "chc_mrc_001"
+        },
+        {
+          "text": "I found your missing amulet!",
+          "target": "Node_Hand_In_Quest",
+          "condition": "has_stolen_amulet == true",
+          "line_id": "chc_mrc_002"
+        },
+        {
+          "text": "Just browsing your wares.",
+          "target": "Node_Browse_Shop",
+          "condition": null,
+          "line_id": "chc_mrc_003"
+        },
+        {
+          "text": "I must be going.",
+          "target": "Node_Exit",
+          "condition": null,
+          "line_id": "chc_mrc_004"
+        }
+      ]
+    },
+    {
+      "id": "Node_Merchant_Annoyed",
+      "metadata": {
+        "category": "shop",
+        "color": "red"
+      },
+      "sequence": [
+        {
+          "type": "dialogue",
+          "speaker": "Merchant",
+          "text": "You again? Buy something or leave.",
+          "line_id": "dlg_mrc_010"
+        },
+        {
+          "type": "jump",
+          "target": "Node_Exit",
+          "condition": null
+        }
+      ],
+      "choices": []
+    },
+    {
+      "id": "Node_Buy_Dagger",
+      "metadata": {
+        "category": "shop",
+        "color": "green"
+      },
+      "sequence": [
+        {
+          "type": "mutation",
+          "op": "set",
+          "var": "gold",
+          "expr": "gold - 50"
+        },
+        {
+          "type": "dialogue",
+          "speaker": "Merchant",
+          "text": "A fine choice. Anything else?",
+          "line_id": "dlg_mrc_020"
+        }
+      ],
+      "choices": [
+        {
+          "text": "Let me look around more.",
+          "target": "Node_Browse_Shop",
+          "condition": null,
+          "line_id": "chc_mrc_020"
+        },
+        {
+          "text": "That's all.",
+          "target": "Node_Exit",
+          "condition": null,
+          "line_id": "chc_mrc_021"
+        }
+      ]
+    },
+    {
+      "id": "Node_Hand_In_Quest",
+      "metadata": {
+        "category": "quest",
+        "color": "purple"
+      },
+      "sequence": [
+        {
+          "type": "dialogue",
+          "speaker": "Merchant",
+          "text": "My amulet! You have my thanks.",
+          "line_id": "dlg_mrc_030"
+        },
+        {
+          "type": "jump",
+          "target": "Node_Merchant_Greeting",
+          "condition": null
+        }
+      ],
+      "choices": []
+    },
+    {
+      "id": "Node_Browse_Shop",
+      "metadata": {
+        "category": "shop",
+        "color": "blue"
+      },
+      "sequence": [
+        {
+          "type": "dialogue",
+          "speaker": "Merchant",
+          "text": "Take your time.",
+          "line_id": "dlg_mrc_040"
+        }
+      ],
+      "choices": [
+        {
+          "text": "Actually, let me talk to you.",
+          "target": "Node_Merchant_Greeting",
+          "condition": null,
+          "line_id": "chc_mrc_040"
+        },
+        {
+          "text": "Keep browsing.",
+          "target": "Node_Browse_Shop",
+          "condition": null,
+          "line_id": "chc_mrc_041"
+        }
+      ]
+    },
+    {
+      "id": "Node_Exit",
+      "metadata": {},
+      "sequence": [
+        {
+          "type": "dialogue",
+          "speaker": "Merchant",
+          "text": "Safe travels.",
+          "line_id": "dlg_mrc_050"
+        }
+      ],
+      "choices": []
+    }
+  ]
+}

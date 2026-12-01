@@ -1,99 +1,60 @@
-
 import { createContext, useContext } from "react";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
-import type { GraphNode } from "../graph/contract";
+import type { DialogueNodeData } from "../graph/toFlow";
+import { type SearchMatch, snippetWindow } from "../editor/search";
+import { cardField } from "../editor/graphSearch";
+import { PaintedText } from "../editor/PaintedText";
+import { SearchIcon } from "../editor/SearchIcon";
 
-// While the node details are open, only the node they describe is highlighted.
 export const EditingNodeContext = createContext<string | null>(null);
+export const SearchMatchContext = createContext<{
+  byNode: Map<string, SearchMatch[]>; current: SearchMatch | null; references: Map<string, number>;
+  graphOnly: Set<string>; findReferences(id: string): void; hovering: string | null; sources: Set<string>;
+}>({ byNode: new Map(), current: null, references: new Map(), graphOnly: new Set(), findReferences() {}, hovering: null, sources: new Set() });
 
-// Available node colors.
-const SWATCH: Record<string, string> = {
-  blue: "#3d5a80",
-  red: "#b23a48",
-  green: "#4f7942",
-  purple: "#6b4e9b",
-};
+const SWATCH: Record<string, string> = { blue: "#3d5a80", red: "#b23a48", green: "#4f7942", purple: "#6b4e9b" };
 
-type DialogueFlowNode = Node<GraphNode, "dialogue">;
-
-export function DialogueNode({ data, selected }: NodeProps<DialogueFlowNode>) {
-  const editingNodeId = useContext(EditingNodeContext);
-  const highlighted = editingNodeId === null ? selected : editingNodeId === data.id;
-
-  // Determine whether the graph is using vertical or horizontal layout.
-  const vertical =
-    document.querySelector<HTMLSelectElement>("#graph-layout")?.value === "vertical";
-
-  // Use the node's assigned color, or gray if none is provided.
-  const accent = SWATCH[data.color ?? ""] ?? "#6b7280";
-
-  return (
-    <div
-      className="dlg-node"
-      style={{
-        // Highlight selected nodes in yellow without removing their color.
-        // A borderColor shorthand would also replace the left stripe's color.
-        borderTopColor: highlighted ? "#f5b800" : undefined,
-        borderRightColor: highlighted ? "#f5b800" : undefined,
-        borderBottomColor: highlighted ? "#f5b800" : undefined,
-        boxShadow: highlighted
-          ? "0 0 0 3px #f5c542, 0 0 0 5px rgba(245,197,66,.28)"
-          : undefined,
-        borderLeft: `6px solid ${accent}`,
-      }}
-    >
-      {/* One handle each side; loops are routed by LoopEdge, not by extra handles. */}
-      <Handle
-        type="target"
-        position={vertical ? Position.Top : Position.Left}
-        id="in"
-      />
-
-      <div className="dlg-node__heading">
-        <div
-          className="dlg-node__id"
-          style={{ background: accent }}
-          title={data.id}
-        >
-          {data.id}
-        </div>
-        <div className="dlg-node__markers">
-          {data.is_start && <span className="dlg-node__start">START</span>}
-          {data.is_end && <span className="dlg-node__end">END</span>}
-        </div>
+export function DialogueNode({ data, selected }: NodeProps<Node<DialogueNodeData, "dialogue">>) {
+  const search = useContext(SearchMatchContext);
+  const hits = search.byNode.get(data.id) ?? [];
+  const current = search.current?.node === data.id ? search.current : null;
+  const inline = hits.map(h => cardField(data, h)).filter(h => h !== null);
+  const paint = (field: string, text: string) => {
+    const ranges = inline.filter(i => i.field === field);
+    return <PaintedText text={text} hits={ranges} current={ranges.find(i => i.match === current) ?? null}/>;
+  };
+  const extra = current && current.kind !== "Choices" && !inline.some(i => i.match === current) ? current : null;
+  const w = extra && snippetWindow(extra, 28);
+  const editing = useContext(EditingNodeContext);
+  const chosen = editing === null ? !search.current && selected : editing === data.id;
+  const vertical = document.querySelector<HTMLSelectElement>("#graph-layout")?.value === "vertical";
+  const hovered = search.hovering === data.id;
+  const muted = search.hovering ? (!hovered && !search.sources.has(data.id) ? "hover-fade" : "") : search.byNode.size && !hits.length ? "search-dim" : "";
+  const exits = data.exits;
+  const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  const details = [count(data.dialogue_lines?.length ?? 0, "line")];
+  if (exits?.choices) details.push(count(exits.choices, "choice"));
+  if (exits?.jumps) details.push(count(exits.jumps, "jump"));
+  const refs = search.references.get(data.id) ?? 0;
+  return <div className={["dlg-node", current && "search-node", chosen && "selected-node", hovered && "hover-node", muted].filter(Boolean).join(" ")}
+    style={{ borderLeftColor: SWATCH[data.color ?? ""] ?? "#7f8fa1" }}>
+    <Handle type="target" position={vertical ? Position.Top : Position.Left} id="in"/>
+    {hits.length > 0 && <span className="node-hit-count">{hits.length}</span>}
+    <div className="dlg-node__heading"><div className="dlg-node__id" title={data.id}>{paint("id", data.id)}</div>
+      <div className="dlg-node__markers">
+        {data.is_start && <span className="dlg-node__start">START</span>}
+        {data.is_end && <span className="dlg-node__end">END</span>}
       </div>
-
-      <div className="dlg-node__body">
-        <div className="dlg-node__preview">
-          {data.dialogue_lines?.length
-            ? data.dialogue_lines.map(
-                (
-                  line: NonNullable<GraphNode["dialogue_lines"]>[number],
-                  index: number
-                ) => (
-                  <div
-                    className="dlg-node__line"
-                    key={`${line.source_line}-${index}`}
-                  >
-                    <strong>{line.speaker}:</strong> {line.text}
-                  </div>
-                )
-              )
-            : (data.preview || "No dialogue lines")}
-        </div>
-
-        {data.category && (
-          <div className="dlg-node__category">
-            {data.category}
-          </div>
-        )}
-      </div>
-
-      <Handle
-        type="source"
-        position={vertical ? Position.Bottom : Position.Right}
-        id="out"
-      />
     </div>
-  );
+    <div className="dlg-node__preview">{data.dialogue_lines?.length ? data.dialogue_lines.map((line, i) =>
+      <div key={i} className="dlg-node__line"><strong>{paint("speaker-" + i, line.speaker)}:</strong>{" "}{paint("speech-" + i, line.text)}</div>) : (data.preview || "No dialogue lines")}</div>
+    {extra && w && <div className="search-node-extra" title={extra.text}>{w.prefix && "…"}<PaintedText text={extra.text}
+      hits={hits.filter(h => h.graphLine === extra.graphLine)} current={extra} syntax {...w}/>{w.suffix && "…"}</div>}
+    <div className="node-meta"><span>{data.category && <>{paint("category", data.category)} · </>}{details.join(" · ")}</span>
+      {refs > 0 && <button type="button" className="node-refs nodrag nopan" title={`Find references to ${data.id}`}
+        aria-label={`${refs} ${refs === 1 ? "reference" : "references"} · Find references to ${data.id}`}
+        onClick={e => { e.stopPropagation(); search.findReferences(data.id); }}><SearchIcon name="refs"/>{refs}</button>}</div>
+    {search.graphOnly.has(data.id) && <div className="node-not-parsed">Not parsed</div>}
+    <Handle type="source" position={vertical ? Position.Bottom : Position.Right} id="out"/>
+  </div>;
 }
