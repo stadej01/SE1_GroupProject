@@ -7,7 +7,7 @@
   {% for stylesheet in assets.styles %}<link rel="stylesheet" href="{{ stylesheet }}">{% endfor %}
 </head>
 <body>
-  <main id="editor" data-sync-url="{{ sync_url }}" data-save-url="{{ save_url }}" data-continuity-url="{{ continuity_url }}"{% if export_url %} data-export-url="{{ export_url }}"{% endif %} data-open-url="{{ open_url }}" data-revision="{{ revision }}" data-csrf-cookie="{{ csrf_cookie_name }}"{% if login_url %} data-login-url="{{ login_url }}"{% endif %}>
+  <main id="editor" data-sync-url="{{ sync_url }}" data-save-url="{{ save_url }}" data-continuity-url="{{ continuity_url }}"{% if export_url %} data-export-url="{{ export_url }}"{% endif %} data-open-url="{{ open_url }}" data-revision="{{ revision }}" data-csrf-cookie="{{ csrf_cookie_name }}"{% if login_url %} data-login-url="{{ login_url }}"{% endif %}{% if comments_url %} data-comments-url="{{ comments_url }}" data-user-id="{{ user_id }}"{% endif %}>
     <header class="app-header">
       <div class="app-identity">
         {% if project %}<nav aria-label="Project navigation"><a id="back-to-projects" class="back-link" href="{{ home_url }}">← Projects</a></nav><span class="crumb-separator" aria-hidden="true">/</span><span id="project-team" class="team-name" title="{{ project.team.name }}"><span class="visually-hidden">Team: </span>{{ project.team.name }}</span><span class="crumb-separator" aria-hidden="true">/</span>{% endif %}<h1{% if project %} title="{{ project.name }}"{% endif %}>{% if project %}{{ project.name }}{% else %}Dialogue editor{% endif %}</h1>

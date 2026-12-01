@@ -12,10 +12,28 @@ export const SearchMatchContext = createContext<{
   graphOnly: Set<string>; findReferences(id: string): void; hovering: string | null; sources: Set<string>;
 }>({ byNode: new Map(), current: null, references: new Map(), graphOnly: new Set(), findReferences() {}, hovering: null, sources: new Set() });
 
+// review comment counts by node ID. Kept out of the node data, because
+// that data is turned back into Markdown.
+export const CommentCountContext = createContext<ReadonlyMap<string, number>>(new Map());
+
+// A speech bubble drawn in the text color, so it looks the same on every system.
+// Decorative only: the badge's text says how many comments there are.
+function CommentIcon() {
+  return (
+    <svg className="dlg-node__comments-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path
+        d="M2.5 3.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5v-2.5h-.5a1 1 0 0 1-1-1z"
+        fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 const SWATCH: Record<string, string> = { blue: "#3d5a80", red: "#b23a48", green: "#4f7942", purple: "#6b4e9b" };
 
 export function DialogueNode({ data, selected }: NodeProps<Node<DialogueNodeData, "dialogue">>) {
   const search = useContext(SearchMatchContext);
+  const commentCount = useContext(CommentCountContext).get(data.id) ?? 0;
   const hits = search.byNode.get(data.id) ?? [];
   const current = search.current?.node === data.id ? search.current : null;
   const inline = hits.map(h => cardField(data, h)).filter(h => h !== null);
@@ -42,6 +60,13 @@ export function DialogueNode({ data, selected }: NodeProps<Node<DialogueNodeData
     {hits.length > 0 && <span className="node-hit-count">{hits.length}</span>}
     <div className="dlg-node__heading"><div className="dlg-node__id" title={data.id}>{paint("id", data.id)}</div>
       <div className="dlg-node__markers">
+        {commentCount > 0 && (
+          <span className="dlg-node__comments" title={count(commentCount, "comment")}>
+            <CommentIcon />
+            {commentCount}
+            <span className="visually-hidden"> comment{commentCount === 1 ? "" : "s"}</span>
+          </span>
+        )}
         {data.is_start && <span className="dlg-node__start">START</span>}
         {data.is_end && <span className="dlg-node__end">END</span>}
       </div>
