@@ -98,6 +98,7 @@ def login_page(request):
         return redirect("pages:home")
     return render(request, "accounts/login.html", {
         "next": safe_next(request), "csrf_cookie_name": settings.CSRF_COOKIE_NAME,
+        "password_just_reset": request.session.pop("password_just_reset", False),
     })
 
 

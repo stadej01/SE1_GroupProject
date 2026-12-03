@@ -1,0 +1,17 @@
+{% extends "accounts/reset/base.html" %}
+{% block title %}Reset password · Dialogue editor{% endblock %}
+{% block card %}
+  {% include "accounts/reset/icon.html" with name="key" only %}
+  <h1 id="reset-title">Reset password</h1>
+  <p class="reset-intro">Enter the email address you use to log in.</p>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="error-banner" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+    <div class="reset-field">
+      <label for="{{ form.email.id_for_label }}">Email</label>
+      {{ form.email }}
+      {{ form.email.errors }}
+    </div>
+    <button class="reset-action primary" type="submit" data-busy="Sending…">Send reset link</button>
+  </form>
+{% endblock %}

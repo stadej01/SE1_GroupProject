@@ -1,0 +1,9 @@
+{% extends "accounts/reset/base.html" %}
+{% block title %}Password changed · Dialogue editor{% endblock %}
+{% block card %}
+  {% include "accounts/reset/icon.html" with name="done" only %}
+  <h1 id="reset-title">Password changed</h1>
+  <p class="reset-intro">You can now log in with your new password.</p>
+  <a class="reset-action primary" href="{{ login_url }}">Log in</a>
+{% endblock %}
+{% block footer %}{% endblock %}

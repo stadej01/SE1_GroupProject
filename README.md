@@ -216,6 +216,8 @@ Open `.env` in the repository root and fill in:
 Keep `DJANGO_DEBUG=True` for local static files and login cookies over HTTP. Keep `GITHUB_BRANCH=main` and the supplied `DJANGO_ALLOWED_HOSTS`.
 **This repository is public. Never commit `.env`, and never paste its values into a document, screenshot, or chat.**
 
+For password reset emails, set `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `EMAIL_HOST_USER`, and `EMAIL_HOST_PASSWORD` to the values from your SMTP provider. Set `DEFAULT_FROM_EMAIL` to the sender the provider has approved. Put these values in the Lightsail container environment for the hosted app. With no `EMAIL_HOST`, a local debug server prints the email to its console. The hosted app shows that password reset email is unavailable.
+
 From `backend/`, run this command on both platforms:
 
 ```bash

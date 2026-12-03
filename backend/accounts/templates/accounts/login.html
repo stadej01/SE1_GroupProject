@@ -1,30 +1,32 @@
-{% extends "accounts/base.html" %}
+{% extends "accounts/reset/base.html" %}
 {% block title %}Log in · Dialogue editor{% endblock %}
-{% block content %}
-<section class="auth-panel panel">
-  <h1>Log in</h1>
+{% block card %}
+  <h1 id="reset-title">Log in</h1>
+  {% if password_just_reset %}<p class="message auth-notice" role="status">Password changed. Log in with the new one.</p>{% endif %}
   <form id="login-form" method="post" action="{% url 'auth-login' %}" data-next="{{ next }}" data-csrf-cookie="{{ csrf_cookie_name }}" novalidate>
     {% csrf_token %}
-    <p id="login-error" class="errorlist" role="alert" hidden></p>
-    <p>
+    <p id="login-error" class="error-banner auth-notice" role="alert" hidden></p>
+    <div class="reset-field">
       <label for="id_email">Email:</label>
-      <input type="email" name="email" id="id_email" autocomplete="email" autofocus aria-describedby="email-error">
-      <span id="email-error" class="errorlist" hidden></span>
-    </p>
-    <p>
+      <input type="email" name="email" id="id_email" autocomplete="username" aria-describedby="email-error">
+      <span id="email-error" class="field-error" hidden></span>
+    </div>
+    <div class="reset-field">
       <label for="id_password">Password:</label>
-      <input type="password" name="password" id="id_password" autocomplete="current-password" aria-describedby="password-error">
-      <span id="password-error" class="errorlist" hidden></span>
-    </p>
-    <button class="primary" type="submit">Log in</button>
+      <div class="reset-password">
+        <input type="password" name="password" id="id_password" autocomplete="current-password" aria-describedby="password-error">
+        {% include "accounts/reset/password_toggle.html" with label="password" field_id="id_password" only %}
+      </div>
+      <span id="password-error" class="field-error" hidden></span>
+    </div>
+    <p class="forgot-password"><a href="{% url 'accounts:password_reset' %}">Forgot password?</a></p>
+    <button class="reset-action primary" type="submit">Log in</button>
   </form>
-  <p>New here? <a href="{% url 'accounts:register' %}">Create an account</a></p>
-</section>
 <script>
   (() => {
     // The login API checks the email and password. With our CSRF token it also sets the token cookie.
     const form = document.getElementById("login-form");
-    const button = form.querySelector("button");
+    const button = form.querySelector('button[type="submit"]');
     const formError = document.getElementById("login-error");
     const fields = ["email", "password"].map(name => ({
       name,
@@ -41,6 +43,12 @@
       element.textContent = text;
       element.hidden = !text;
     };
+    for (const { input, error } of fields) {
+      input.addEventListener("input", () => {
+        show(error, "");
+        input.removeAttribute("aria-invalid");
+      });
+    }
 
     form.addEventListener("submit", async event => {
       event.preventDefault();
@@ -49,7 +57,17 @@
         show(field.error, "");
         field.input.removeAttribute("aria-invalid");
       }
+      const email = fields[0];
+      const emailDomain = email.input.value.split("@").pop().toLowerCase();
+      const missingDomainSuffix = !emailDomain.includes(".") && emailDomain !== "localhost";
+      if (email.input.value && (email.input.validity.typeMismatch || missingDomainSuffix)) {
+        show(email.error, "Enter an email address like name@example.com.");
+        email.input.setAttribute("aria-invalid", "true");
+        email.input.focus();
+        return;
+      }
       button.disabled = true;
+      button.textContent = "Logging in…";
       try {
         let response;
         try {
@@ -82,11 +100,20 @@
         } else {
           show(formError, typeof body.detail === "string"
             ? body.detail : `The server had a problem (${response.status}). Try again.`);
+          if (response.status === 401) {
+            const password = form.elements.password;
+            password.value = "";
+            password.type = "password";
+            form.querySelector(".reset-eye").setAttribute("aria-pressed", "false");
+            password.focus();
+          }
         }
       } finally {
         button.disabled = false;
+        button.textContent = "Log in";
       }
     });
   })();
 </script>
 {% endblock %}
+{% block footer %}<p class="reset-footer">New here? <a href="{% url 'accounts:register' %}">Create an account</a></p>{% endblock %}
