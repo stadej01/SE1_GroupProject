@@ -2,7 +2,7 @@
 
 A browser editor for writing dialogue as Markdown and arranging it as a node graph.
 
-[Open the editor on AWS](https://dialogue-test.rg0re63n82xy0.us-east-2.cs.amazonlightsail.com/) and sign in or create an account.
+[Open the editor on AWS](https://dialogue-scripting-tool.rg0re63n82xy0.us-east-2.cs.amazonlightsail.com/) and sign in or create an account.
 
 ## Quick start
 
