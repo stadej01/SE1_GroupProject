@@ -4,6 +4,7 @@ The export holds narrative data only. Editor data such as source line numbers,
 node positions, and review comments is left out.
 """
 
+import hashlib
 import json
 from datetime import datetime, timezone
 
@@ -11,6 +12,8 @@ from .export_schema import CHOICE_FIELDS, SEQUENCE_ITEMS, validate_export
 from .validator import GraphValidationError, validate_graph_integrity
 
 SCHEMA_VERSION = "1.0"
+LINE_ID_PREFIX = "ln_"
+LINE_ID_LENGTH = 12
 
 
 def _pick(source, keys):
@@ -116,6 +119,49 @@ def _node(node, variables):
     return built
 
 
+def _line_hash(parts):
+    """Deterministic ID from the parts; surrogatepass keeps odd text from crashing."""
+    raw = "\x1f".join(parts).encode("utf-8", "surrogatepass")
+    return LINE_ID_PREFIX + hashlib.sha256(raw).hexdigest()[:LINE_ID_LENGTH]
+
+
+def _assign_line_ids(nodes):
+    """US-24: give each dialogue line and choice without a line_id a stable hash ID.
+
+    The hash uses the node ID, kind, speaker, text and how many identical lines
+    came before it in the same node. Position in the file and on the canvas are
+    not used, so reordering or moving nodes never changes an ID. IDs the writer
+    typed by hand are kept as they are.
+    """
+    used = {
+        item["line_id"]
+        for node in nodes
+        for item in (*node.get("sequence", []), *node.get("choices", []))
+        if isinstance(item.get("line_id"), str)
+    }
+    for node in nodes:
+        repeats = {}
+        lines = [("dialogue", item) for item in node.get("sequence", [])
+                 if item.get("type") == "dialogue"]
+        lines += [("choice", item) for item in node.get("choices", [])]
+        for kind, item in lines:
+            speaker = str(item.get("speaker", ""))
+            text = str(item.get("text"))
+            key = (kind, speaker, text)
+            occurrence = repeats.get(key, 0)
+            repeats[key] = occurrence + 1
+            if "line_id" not in item or item["line_id"] is not None:
+                continue
+            parts = [kind, str(node.get("id")), speaker, text, str(occurrence)]
+            candidate = _line_hash(parts)
+            attempt = 0
+            while candidate in used:
+                attempt += 1
+                candidate = _line_hash([*parts, f"collision-{attempt}"])
+            used.add(candidate)
+            item["line_id"] = candidate
+
+
 def _schema_diagnostic(ast, issue):
     """Turn a schema issue into a diagnostic with the Markdown line and node when known."""
     path = issue["path"]
@@ -156,11 +202,13 @@ def compile_to_json(ast):
         raise GraphValidationError([_name_field(item) for item in diagnostics])
 
     variables = ast.get("variables", [])
+    nodes = [_node(node, variables) for node in ast["nodes"]]
+    _assign_line_ids(nodes)
     export = {
         "schema_version": SCHEMA_VERSION,
         **_pick(ast, ("snapshot_id",)),
         "start_nodes": list(ast.get("start_nodes", [])),
-        "nodes": [_node(node, variables) for node in ast["nodes"]],
+        "nodes": nodes,
     }
     if variables:
         export["variables"] = [_variable(var) for var in variables]
