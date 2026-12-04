@@ -149,6 +149,27 @@ class TokenCookieTests(APITestCase):
         self.assertTrue(cookie["secure"])
         self.assertEqual(cookie["max-age"], 8 * 60 * 60)
 
+    def test_cookie_only_login_skips_the_dashboard_and_opens_the_home_page(self):
+        self.client.get(reverse("accounts:login"))
+        csrf = self.client.cookies[settings.CSRF_COOKIE_NAME].value
+        with self.assertNumQueries(1):
+            response = self.client.post(
+                reverse("auth-login"), {"email": self.user.email, "password": self.PASSWORD},
+                format="json", HTTP_X_CSRFTOKEN=csrf, HTTP_PREFER="return=minimal",
+            )
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response.content, b"")
+        self.assertNotEqual(self.client.cookies[settings.CSRF_COOKIE_NAME].value, csrf)
+        self.assertContains(self.client.get(reverse("pages:home")), self.team.name)
+
+    def test_cookie_only_login_requires_csrf(self):
+        response = self.client.post(
+            reverse("auth-login"), {"email": self.user.email, "password": self.PASSWORD},
+            format="json", HTTP_PREFER="return=minimal",
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn(settings.JWT_COOKIE_NAME, response.cookies)
+
     def test_login_without_the_csrf_token_returns_the_token_but_no_cookie(self):
         # A script has no CSRF cookie; another site's form cannot send the token.
         for case in ("script", "other_site"):

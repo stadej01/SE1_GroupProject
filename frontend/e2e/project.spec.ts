@@ -581,7 +581,10 @@ test("returns to the requested project after login and hides it from another acc
     await visitor.getByRole("button", { name: "Log in", exact: true }).click();
     await expect(visitor.getByRole("alert")).toHaveText("Invalid email or password.");
     await visitor.getByLabel("Password:", { exact: true }).fill(account.password);
+    const loginResponse = visitor.waitForResponse(response =>
+      new URL(response.url()).pathname === "/api/v1/auth/login" && response.request().method() === "POST");
     await visitor.getByRole("button", { name: "Log in", exact: true }).click();
+    expect((await loginResponse).status()).toBe(204);
     await expect(visitor).toHaveURL(project.url);
     await expect(visitor.getByRole("heading", { name: project.name, exact: true })).toBeVisible();
     await visitor.getByRole("button", { name: /^Account:/ }).click();
