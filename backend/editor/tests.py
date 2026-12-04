@@ -30,8 +30,8 @@ class EditorTests(TestCase):
         # Retrieve the CSRF token for authenticated requests.
         self.token = self.client.cookies[settings.CSRF_COOKIE_NAME].value
 
-    def post_sync(self, source):
-        return self.client.post(reverse("editor:sync"), {"markdown_source": source},
+    def post_sync(self, source, **options):
+        return self.client.post(reverse("editor:sync"), {"markdown_source": source, **options},
             content_type="application/json", HTTP_X_CSRFTOKEN=self.token)
 
     def post_continuity(self, source):
@@ -83,6 +83,16 @@ class EditorTests(TestCase):
         self.assertEqual(graph["edges"][0]["target"], "B")
         self.assertEqual(Draft.objects.get().markdown_source, original)
 
+    def test_sync_only_builds_playtest_data_for_an_explicit_request(self):
+        with patch("editor.views.build_playtest", return_value={}) as build:
+            plain = self.post_sync(VALID).json()
+            self.assertEqual(set(plain), {"ok", "graph", "diagnostics"})
+            self.assertEqual(self.post_sync(VALID, include_playtest=False).json(), plain)
+            build.assert_not_called()
+        requested = self.post_sync(VALID, include_playtest=True).json()
+        self.assertTrue(requested.pop("playtest")["nodes"])
+        self.assertEqual(requested, plain)
+
     def test_sync_playtest_retains_order_scope_typed_values_and_choice_effects(self):
         source = "\n".join([
             "<!-- start: Shop -->", "[var: global integer coins = +05]", "# Shop",
@@ -90,7 +100,7 @@ class EditorTests(TestCase):
             "[if coins > 10] <<jump: Exit>>", '* [if coins >= 5] "Buy" -> Exit',
             "[effect: coins -= 5]", "# Exit", "Seller: Goodbye.",
         ])
-        body = self.post_sync(source).json()
+        body = self.post_sync(source, include_playtest=True).json()
         data = body["playtest"]
         self.assertEqual(body["graph"]["start_nodes"], ["Shop"])
         self.assertEqual([(v["initial_value"], v["source_line"]) for v in data["variables"]], [(5, 2), ("map", 4)])
@@ -110,19 +120,21 @@ class EditorTests(TestCase):
             '* "Pay locally" -> Exit', '[effect: coins -= 1]',
             '# Exit', '* "Pay globally" -> Shop', '[effect: coins -= 1]',
         ])
-        response = self.post_sync(source)
+        response = self.post_sync(source, include_playtest=True)
         self.assertEqual(response.status_code, 200)
         values = [(v.get("node_id"), v["name"], v["initial_value"]) for v in response.json()["playtest"]["variables"]]
         self.assertEqual(values, [(None, "coins", 8), ("Shop", "coins", 3)])
         for scope, initial in [("local", "3"), ("global", "8")]:
             invalid = source.replace(f"{scope} integer coins = {initial}", f"{scope} boolean coins = false")
             with self.subTest(scope=scope):
-                response = self.post_sync(invalid)
+                response = self.post_sync(invalid, include_playtest=True)
                 self.assertEqual(response.status_code, 422)
                 self.assertNotIn("playtest", response.json())
 
     def test_playtest_reports_each_broken_choice_and_jump_without_starting(self):
-        result = self.post_sync('<!-- start: A -->\n# A\n* "Buy" -> Misspelled\n<<jump: Also_missing>>')
+        source = '<!-- start: A -->\n# A\n* "Buy" -> Misspelled\n<<jump: Also_missing>>'
+        result = self.post_sync(source, include_playtest=True)
+        self.assertEqual(self.post_sync(source).json(), result.json())
         self.assertEqual(result.status_code, 422)
         self.assertNotIn("playtest", result.json())
         issues = {d["line"]: d for d in result.json()["diagnostics"]}
@@ -132,7 +144,7 @@ class EditorTests(TestCase):
 
     def test_new_demo_has_declared_variables_and_opening_an_existing_draft_preserves_its_text(self):
         script = Draft.objects.get().markdown_source
-        parsed = self.post_sync(script).json()["playtest"]
+        parsed = self.post_sync(script, include_playtest=True).json()["playtest"]
         values = {v["name"]: v["initial_value"] for v in parsed["variables"]}
         self.assertEqual(values, {"gold": 70, "talk_count": 0, "visited_merchant": False, "has_stolen_amulet": False})
         legacy = '# Legacy\nWriter: My original draft.'

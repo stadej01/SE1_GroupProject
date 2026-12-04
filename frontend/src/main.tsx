@@ -170,7 +170,7 @@ function captureUndoState() {
 
 
 function undoLastAction() {
-  if (!editingGraph || undoStack.length === 0) return;
+  if (playRun || !editingGraph || undoStack.length === 0) return;
 
   // Don't discard unapplied changes in the node editor
   if (warnAboutUnappliedEdits()) return;
@@ -274,6 +274,7 @@ function renderGraph(refreshTools = true) {
     renderGraph(false);
   }}
     onSelectNode={selectNode} onMoveNode={(id, position) => {
+      if (playRun) return;
       positions.set(id, { ...position });
       positionVersion++;
       updateSaveStatus();
@@ -293,7 +294,7 @@ function selectEdge(edge: GraphEdge) {
   search.pause();
   const selector = toolbar.querySelector<HTMLSelectElement>("#connection-delete");
   if (selector) selector.value = edge.id;
-  if (!pendingMarkdown && graphSource === source.value && edge.source_line > 0) markLines(edge.source_line);
+  if (!pendingMarkdown && (playRun ? playSource : graphSource) === source.value && edge.source_line > 0) markLines(edge.source_line);
   else clearLineMark();
 }
 function deleteConnection() {
@@ -383,11 +384,15 @@ function deleteGraphSelection() {
 }
 
 function emptyGraph(message: string, title = "Your story, connected.") {
-  root.render(<div className="empty-state"><span className="empty-glyph" aria-hidden="true">↳</span><h3>{title}</h3><p>{message}</p></div>);
   graphSource = null;
   selectedNode = null;
   editingGraph = null;
   refreshSearch();
+  if (playRun) {
+    renderGraph();
+    return;
+  }
+  root.render(<div className="empty-state"><span className="empty-glyph" aria-hidden="true">↳</span><h3>{title}</h3><p>{message}</p></div>);
   element("playtest-selection").hidden = true;
   element("graph-summary").hidden = false;
   graphCount.textContent = "Not parsed";
@@ -540,7 +545,7 @@ function showDiagnostics(diagnostics: Diagnostic[], mode: "parse" | "continuity"
   }));
 }
 
-async function syncMarkdown(submittedSource: string) {
+async function syncMarkdown(submittedSource: string, mode: "parse" | "playtest" = "parse") {
   const submittedGeneration = ++generation;
   parseRequest?.abort();
   parseRequest = new AbortController();
@@ -548,7 +553,8 @@ async function syncMarkdown(submittedSource: string) {
   parseStatus.textContent = "Parsing…";
   showDiagnostics([]);
   try {
-    const reply = await request(app.dataset.syncUrl!, "POST", { markdown_source: submittedSource }, parseRequest.signal);
+    const body = mode === "playtest" ? { markdown_source: submittedSource, include_playtest: true } : { markdown_source: submittedSource };
+    const reply = await request(app.dataset.syncUrl!, "POST", body, parseRequest.signal);
     if (submittedGeneration !== generation || submittedSource !== (pendingMarkdown ?? source.value)) return;
     if (reply.status === 401 || reply.status === 403) {
       // /sync checks login and CSRF; it does not check project membership.
@@ -1311,6 +1317,20 @@ element("graph-panel-header").append(toolbar);
 const graphHeader = element("graph-panel-header");
 new ResizeObserver(() => app.style.setProperty("--graph-header-height", `${graphHeader.offsetHeight}px`)).observe(graphHeader);
 const layoutToolbar = mountToolbarMenus(toolbar);
+const editMenus = toolbar.querySelectorAll<HTMLDetailsElement>("details.toolbar-menu:not(.view-menu)");
+const graphLayout = element<HTMLSelectElement>("graph-layout");
+function setGraphReadOnly(readOnly: boolean) {
+  graphLayout.disabled = readOnly;
+  for (const menu of editMenus) {
+    if (readOnly) menu.open = false;
+    menu.querySelector<HTMLElement>(".toolbar-panel")!.inert = readOnly;
+    menu.querySelector("summary")!.ariaDisabled = readOnly ? "true" : null;
+  }
+}
+// Native summaries have no disabled attribute. Keyboard activation also sends a click.
+toolbar.addEventListener("click", event => {
+  if (event.target instanceof Element && event.target.closest('summary[aria-disabled="true"]')) event.preventDefault();
+});
 continuityButtonElement = toolbar.querySelector<HTMLButtonElement>("#check-continuity-button")!;
 continuityStatusElement = element("continuity-status");
 continuityButtonElement.addEventListener("click", () => { void checkContinuity(); });
@@ -1363,7 +1383,7 @@ mountNewNodeForm(toolbar.querySelector<HTMLDetailsElement>(".new-node-menu")!, {
     graphChanged("Node added");
   },
 });
-toolbar.querySelector<HTMLSelectElement>("#graph-layout")!.addEventListener("change", event => {
+graphLayout.addEventListener("change", event => {
   verticalLayout = (event.target as HTMLSelectElement).value === "vertical";
   positions.clear();
   positionVersion++;
@@ -1380,7 +1400,7 @@ const playtest = mountPlaytest({
   async prepare(markdown: string) {
     if (hasUnappliedNodeEdits()) return { diagnostics: [{ severity: "error", message: "Apply or cancel your node edits before starting the playtest." }] };
     if (search.isOpen) search.close();
-    const result = await syncMarkdown(markdown);
+    const result = await syncMarkdown(markdown, "playtest");
     if (result?.graph && result.playtest) {
       playSource = markdown;
       return { graph: result.graph, playtest: result.playtest };
@@ -1394,6 +1414,7 @@ const playtest = mountPlaytest({
   onRun(run) {
     const wasRunning = playRun !== null;
     playRun = run;
+    if (wasRunning !== (run !== null)) setGraphReadOnly(run !== null);
     playPreview = null;
     playSelection = null;
     clearLineMark();

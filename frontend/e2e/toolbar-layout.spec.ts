@@ -48,12 +48,13 @@ test("toolbar controls stay inside their column at the narrow desktop boundary a
   await expectOneToolbarRow(page);
 });
 
-test("the compact row opens each menu inside the graph and keeps it there after a window resize", async ({ page }) => {
+test("editable menus fit in the compact row and stay inside the graph after a window resize", async ({ page }) => {
   await page.setViewportSize({width:930, height:888});
   await page.goto("/");
   await page.locator("#markdown-source").fill(story);
-  await page.locator("#playtest-trigger").click();
+  await page.getByRole("button", { name: "Parse Markdown" }).click();
   await expect(page.locator(".react-flow__node")).toHaveCount(2);
+  await page.getByRole("button", { name: "Find in dialogue" }).click();
   for (const id of ["#new-graph-node", "#starting-node-summary", "#end-node-summary", "#connections-summary", "#view-summary"]) {
     const trigger = page.locator(id);
     await trigger.press("Enter");

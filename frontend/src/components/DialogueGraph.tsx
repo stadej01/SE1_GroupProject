@@ -343,6 +343,7 @@ export function DialogueGraph({
           nodes.forEach(node => onMoveNode(node.id, node.position))
         }
 
+        nodesDraggable={!playtest}
         nodesConnectable={Boolean(onConnectNodes)}
         edgesReconnectable={false}
         deleteKeyCode={null}

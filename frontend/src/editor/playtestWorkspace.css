@@ -43,6 +43,7 @@
 #editor:has(#playtest-panel:not([hidden])) .dlg-node.selected-node { outline: 2px solid #24384e; box-shadow: 0 0 0 4px #d7e1eb; }
 #editor .dlg-edge-label.play-preview, #editor .dlg-edge-label.play-visited { color: #164878; border-color: #6690bd; }
 #editor .dlg-edge-label.play-preview { border-style: dashed; }
+#editor .toolbar-menu summary[aria-disabled="true"] { opacity: .55; cursor: default; }
 .toolbar-icon { display: none; }
 @media (min-width: 901px) {
   #editor { --playtest-width: 380px; }

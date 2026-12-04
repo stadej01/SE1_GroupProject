@@ -114,3 +114,86 @@ test("editing a node attribute preserves the speakers and executable order", asy
   await expect(panel.getByRole("log")).toContainText("Arrived.");
   await expect(panel.getByRole("log")).not.toContainText("Unreachable.");
 });
+
+test("the playtest snapshot stays read-only while the author parses and restarts an edited draft", async ({ page }) => {
+  await page.goto("/");
+  const source = page.locator("#markdown-source");
+  const trigger = page.locator("#playtest-trigger");
+  const card = page.locator('.react-flow__node[data-id="A"]');
+  const panel = page.locator("#playtest-panel");
+  const parse = page.getByRole("button", { name: "Parse Markdown" });
+  const draft = "<!-- start: A -->\n# A\nGuide: First.\nGuide: Second.";
+  const requests: unknown[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === "/sync") requests.push(request.postDataJSON());
+  });
+  await source.fill(draft);
+  await parse.click();
+  await expect(card).toBeVisible();
+  await trigger.click();
+  await expect(panel.getByRole("log")).toContainText("First.");
+  const menus = ["new-graph-node", "starting-node-summary", "end-node-summary", "connections-summary"];
+  for (const id of menus) {
+    const menu = page.locator("#" + id);
+    await expect(menu).toHaveAttribute("aria-disabled", "true");
+    const box = (await menu.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(menu.locator("..")).not.toHaveAttribute("open", "");
+    await menu.press("Enter");
+    await expect(menu.locator("..")).not.toHaveAttribute("open", "");
+  }
+  await page.locator("#view-summary").click();
+  await expect(page.locator("#graph-layout")).toBeDisabled();
+  await expect(page.locator("#rotate-edge-labels")).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(card).not.toHaveClass(/\bdraggable\b/);
+  await card.click();
+  const position = await card.evaluate(el => el.style.transform);
+  await card.press("ArrowRight");
+  expect(await card.evaluate(el => el.style.transform)).toBe(position);
+
+  const broken = draft + '\n* "Go" -> Missing';
+  await source.fill(broken);
+  await parse.click();
+  await expect(page.locator("#parse-status")).toHaveText("Graph blocked by errors");
+  await expect(card).toBeVisible();
+  await panel.getByRole("button", { name: "Continue" }).click();
+  await expect(panel.getByRole("log")).toContainText("Second.");
+
+  const revised = draft.replace("First.", "Changed.");
+  await source.fill(revised);
+  await panel.getByRole("button", { name: "Restart with changes" }).click();
+  await expect(panel.getByRole("log")).toContainText("Changed.");
+  expect(requests).toEqual([
+    { markdown_source: draft }, { markdown_source: draft, include_playtest: true },
+    { markdown_source: broken }, { markdown_source: revised, include_playtest: true },
+  ]);
+  await trigger.click();
+  for (const id of menus) await expect(page.locator("#" + id)).not.toHaveAttribute("aria-disabled", "true");
+  await expect(page.locator("#graph-layout")).toBeEnabled();
+  await expect(card).toHaveClass(/\bdraggable\b/);
+});
+
+test("graph undo waits until the playtest closes and preserves the deletion history", async ({ page }) => {
+  const draft = "<!-- start: A -->\n# A\nGuide: Ready.\n# Spare\nGuide: Unused.";
+  const source = page.locator("#markdown-source");
+  const parse = page.getByRole("button", { name: "Parse Markdown" });
+  const trigger = page.locator("#playtest-trigger");
+  const spare = page.locator('.react-flow__node[data-id="Spare"]');
+  await page.goto("/");
+  await source.fill(draft);
+  await parse.click();
+  await spare.locator(".dlg-node__heading").click();
+  await page.locator("#delete-graph-selection").click();
+  await expect(spare).toHaveCount(0);
+  await trigger.click();
+  await expect(page.locator("#playtest-panel")).toContainText("Dialogue ended");
+  await expect(source).not.toHaveValue(draft);
+  const afterDeletion = await source.inputValue();
+  await page.locator("#playtest-panel").press("ControlOrMeta+z");
+  await expect(source).toHaveValue(afterDeletion);
+  await trigger.click();
+  await trigger.press("ControlOrMeta+z");
+  await expect(source).toHaveValue(draft);
+  await expect(spare).toBeVisible();
+});

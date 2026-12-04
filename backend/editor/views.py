@@ -67,7 +67,10 @@ def sync(request):
         graph = build_graph(ast)
     except GraphValidationError as exc:
         return JsonResponse({"ok": False, "diagnostics": describe_missing_targets(ast, exc.diagnostics)}, status=422)
-    return JsonResponse({"ok": True, "graph": graph, "playtest": build_playtest(ast), "diagnostics": []})
+    result = {"ok": True, "graph": graph, "diagnostics": []}
+    if payload.get("include_playtest") is True:
+        result["playtest"] = build_playtest(ast)
+    return JsonResponse(result)
 
 
 @never_cache
