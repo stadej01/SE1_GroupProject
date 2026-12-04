@@ -63,24 +63,21 @@
   .view-menu { margin-left: auto; }
   #editor #delete-graph-selection { margin-left: 0; flex: none; padding-inline: 0; }
   #editor .graph-edit-toolbar > details > summary, #editor .graph-edit-toolbar > button { padding-inline: 8px; }
-  @container graph-toolbar (max-width: 865px) {
-    #editor .graph-edit-toolbar { gap: 4px; }
-    #editor .graph-edit-toolbar [data-short] { font-size: 0; padding-inline: 6px; }
-    #editor .graph-edit-toolbar [data-short]::before { content: attr(data-short); font-size: 12px; }
-    #editor .graph-edit-toolbar [data-short][data-count]::after { content: " " attr(data-count) " ▾"; margin: 0; font-size: 11px; }
-    #editor .graph-edit-toolbar summary, #editor .graph-edit-toolbar > button { font-size: 12px; }
+  #editor .graph-edit-toolbar[data-labels=short] {
+    gap: 4px;
+    & [data-short] { font-size: 0; padding-inline: 6px; }
+    & [data-short]::before { content: attr(data-short); font-size: 12px; }
+    & [data-short][data-count]::after { content: " " attr(data-count) " ▾"; margin: 0; font-size: 11px; }
+    & summary, & > button { font-size: 12px; }
   }
-  @container graph-toolbar (max-width: 544px) {
-    #editor .graph-edit-toolbar { gap: 3px; }
-    #editor .graph-edit-toolbar > details > summary,
-    #editor .graph-edit-toolbar > button {
+  #editor .graph-edit-toolbar[data-labels=icons] {
+    gap: 3px;
+    & > details > summary, & > button {
       display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
     }
-    #editor .graph-edit-toolbar > details > summary::after,
-    #editor .graph-edit-toolbar [data-short]::before,
-    #editor .graph-edit-toolbar [data-short][data-count]::after { content: none; }
-    .toolbar-icon { display: block; }
-    .toolbar-caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    & > details > summary::after { content: none; }
+    & .toolbar-icon { display: block; }
+    & .toolbar-caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   }
 }
 @media (min-width: 901px) and (max-width: 1320px) {

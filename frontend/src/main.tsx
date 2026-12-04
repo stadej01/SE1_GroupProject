@@ -1314,6 +1314,7 @@ function refreshConnectionOptions() {
   toolbar.querySelector<HTMLElement>("#connections-summary")!.dataset.count = String(editingGraph?.edges.length ?? 0);
   toolbar.querySelector<HTMLElement>("#connections-summary .toolbar-caption")!.textContent =
     `Connections (${editingGraph?.edges.length ?? 0})`;
+  layoutToolbar();
 }
 function createConnection(from: string, to: string, kind: "choice" | "jump", label: string) {
   if (!editingGraph) throw new Error("Parse Markdown before connecting nodes.");
@@ -1330,7 +1331,7 @@ function createConnection(from: string, to: string, kind: "choice" | "jump", lab
 element("graph-panel-header").append(toolbar);
 const graphHeader = element("graph-panel-header");
 new ResizeObserver(() => app.style.setProperty("--graph-header-height", `${graphHeader.offsetHeight}px`)).observe(graphHeader);
-mountToolbarMenus(toolbar);
+const layoutToolbar = mountToolbarMenus(toolbar);
 continuityButtonElement = toolbar.querySelector<HTMLButtonElement>("#check-continuity-button")!;
 continuityStatusElement = element("continuity-status");
 continuityButtonElement.addEventListener("click", () => { void checkContinuity(); });

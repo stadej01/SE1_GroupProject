@@ -17,7 +17,7 @@ export function panelShift(left: number, width: number, columnWidth: number, mar
   return overflow > 0 ? Math.min(overflow, Math.max(0, left - margin)) : 0;
 }
 
-export function mountToolbarMenus(toolbar: HTMLElement): void {
+export function mountToolbarMenus(toolbar: HTMLElement) {
   const menus = [...toolbar.querySelectorAll<HTMLDetailsElement>("details.toolbar-menu")];
 
   for (const [id, path] of Object.entries(compactIcons)) {
@@ -33,6 +33,17 @@ export function mountToolbarMenus(toolbar: HTMLElement): void {
   }
 
   const column = toolbar.closest<HTMLElement>(".graph-panel")!;
+  const lastButton = toolbar.querySelector<HTMLButtonElement>("#delete-graph-selection")!;
+  function fitLabels() {
+    const row = toolbar.getBoundingClientRect();
+    for (const mode of ["full", "short", "icons"] as const) {
+      if (mode === "full" && row.width <= 865) continue;
+      if (mode === "short" && row.width <= 544) continue;
+      toolbar.dataset.labels = mode;
+      if (mode === "icons" || lastButton.getBoundingClientRect().right <= row.right) break;
+    }
+  }
+
   function positionMenu(menu: HTMLDetailsElement) {
     const panel = menu.querySelector<HTMLElement>(".toolbar-panel")!;
     panel.style.removeProperty("left");
@@ -63,8 +74,11 @@ export function mountToolbarMenus(toolbar: HTMLElement): void {
     menu.open = false;
     menu.querySelector("summary")!.focus();
   });
-  new ResizeObserver(() => {
+  function layoutToolbar() {
+    fitLabels();
     const menu = menus.find(item => item.open);
     if (menu) positionMenu(menu);
-  }).observe(column);
+  }
+  new ResizeObserver(layoutToolbar).observe(toolbar);
+  return layoutToolbar;
 }

@@ -75,7 +75,7 @@ test("the compact row opens each menu inside the graph and keeps it there after 
 });
 
 
-test("toolbar counts fit at both sides of each label breakpoint", async ({ page }) => {
+test("toolbar labels and counts fit the available space with different text widths", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   const header = page.locator("#graph-panel-header");
@@ -84,6 +84,27 @@ test("toolbar counts fit at both sides of each label breakpoint", async ({ page 
     const style = getComputedStyle(el);
     return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
   });
+  const labelMode = () => page.locator("#starting-node-summary").evaluate(el => {
+    if (getComputedStyle(el.querySelector("svg")!).display !== "none") return "icons";
+    return getComputedStyle(el, "::before").content === "none" ? "full" : "short";
+  });
+
+  async function resizeGraphTo(width: number) {
+    const bar = (await divider.boundingBox())!;
+    const x = bar.x + bar.width / 2, y = bar.y + bar.height / 2;
+    const delta = (await contentWidth()) - width;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + delta, y);
+    await page.mouse.up();
+    await expect.poll(contentWidth).toBe(width);
+  }
+  async function parse(source: string, count: number) {
+    await page.locator("#markdown-source").fill(source);
+    await page.getByRole("button", { name: "Parse Markdown" }).click();
+    await expect(page.locator("#connections-summary")).toHaveAttribute("data-count", String(count));
+  }
+
   const names = Array.from({ length: 12 }, (_, i) => `Node_${i}`);
   const numbered = [
     ...names.map(id => `<!-- start: ${id} -->`),
@@ -96,27 +117,41 @@ test("toolbar counts fit at both sides of each label breakpoint", async ({ page 
     "# Exit", "Guide: Goodbye.",
   ].join("\n");
   for (const [source, count] of [["# Gate\nGuide: Welcome.", 0], [story, 1], [numbered, 12], [noEndpoints, 120]] as const) {
-    await page.locator("#markdown-source").fill(source);
-    await page.getByRole("button", { name: "Parse Markdown" }).click();
-    await expect(page.locator("#connections-summary")).toHaveAttribute("data-count", String(count));
-    for (const width of [543, 544, 545, 671, 760, 801, 864, 865, 866]) {
+    await parse(source, count);
+    for (const width of [543, 544, 545, 671, 760, 801, 864, 865, 866, 1024]) {
       await test.step(`${count} links at ${width} CSS pixels`, async () => {
-        const bar = (await divider.boundingBox())!;
-        const x = bar.x + bar.width / 2, y = bar.y + bar.height / 2;
-        const delta = (await contentWidth()) - width;
-        await page.mouse.move(x, y);
-        await page.mouse.down();
-        await page.mouse.move(x + delta, y);
-        await page.mouse.up();
-        await expect.poll(contentWidth).toBe(width);
+        await resizeGraphTo(width);
         await expectOneToolbarRow(page);
         await expect(page.locator("#connections-summary")).toHaveAccessibleName(`Connections (${count})`);
-        const mode = await page.locator("#starting-node-summary").evaluate(el => {
-          if (getComputedStyle(el.querySelector("svg")!).display !== "none") return "icons";
-          return getComputedStyle(el, "::before").content === "none" ? "full" : "short";
-        });
-        expect(mode).toBe(width <= 544 ? "icons" : width <= 865 ? "short" : "full");
+        const mode = await labelMode();
+        if (width === 866) expect(["short", "full"]).toContain(mode);
+        else expect(mode).toBe(width <= 544 ? "icons" : width <= 865 ? "short" : "full");
       });
     }
   }
+
+  await test.step("wider text still leaves room for all seven controls", async () => {
+    await page.addStyleTag({ content: "#graph-panel-header :is(button, summary) { letter-spacing: 1px; }" });
+    await resizeGraphTo(866);
+    await expectOneToolbarRow(page);
+    await expect.poll(labelMode).toBe("short");
+    await expect(page.locator("#connections-summary")).toHaveAccessibleName("Connections (120)");
+  });
+
+  await test.step("reparsing at the same width fits the new connection count", async () => {
+    await resizeGraphTo(1024);
+    await parse('# Hub\nGuide: Choose.\n* "Go" -> Exit\n# Exit\nGuide: Goodbye.', 1);
+    await expect.poll(labelMode).toBe("full");
+    const widthForOne = await header.locator(".graph-edit-toolbar").evaluate(row => {
+      const controls = [...row.children];
+      const gap = parseFloat(getComputedStyle(row).columnGap);
+      return Math.ceil(controls.reduce((sum, item) => sum + item.getBoundingClientRect().width, 0)
+        + gap * (controls.length - 1));
+    });
+    await resizeGraphTo(Math.max(866, widthForOne + 1));
+    await expect.poll(labelMode).toBe("full");
+    await parse(noEndpoints, 120);
+    await expect.poll(labelMode).toBe("short");
+    await expectOneToolbarRow(page);
+  });
 });
