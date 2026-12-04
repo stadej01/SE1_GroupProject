@@ -2,9 +2,10 @@ import { useContext } from "react";
 import { BaseEdge, EdgeLabelRenderer, useNodes, type EdgeProps, type Edge } from "@xyflow/react";
 import { BESIDE_GAP, alongRun, labelMaxWidth } from "../graph/labels";
 import { EdgeLabelContext } from "./edgeLabels";
+import { TraversalTrail } from "./TraversalTrail";
 import { NODE_H, NODE_W, loopClearance, loopPath, verticalLoopPath } from "../graph/toFlow";
 
-type LoopData = { kind: "choice" | "jump"; condition: string | null; backEdge: boolean; lane: number; rotateLabels?: boolean; labelClass?: string; vertical?: boolean };
+type LoopData = { kind: "choice" | "jump"; condition: string | null; backEdge: boolean; lane: number; rotateLabels?: boolean; labelClass?: string; vertical?: boolean; traversal?: number };
 
 /**
  * US-29 AC2. Clearance is computed from the nodes' *current* positions, so the
@@ -34,6 +35,7 @@ export function LoopEdge(props: EdgeProps<Edge<LoopData, "loop">>) {
   return (
     <>
       <BaseEdge id={id} path={path} style={style} markerEnd={markerEnd} />
+      {data?.traversal !== undefined && <TraversalTrail key={data.traversal} path={path} />}
       {label && (
         <EdgeLabelRenderer>
           <div

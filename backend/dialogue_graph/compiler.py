@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 from .export_schema import CHOICE_FIELDS, SEQUENCE_ITEMS, validate_export
 from .validator import GraphValidationError, validate_graph_integrity
+from .variables import index_variables, resolve_variable
 
 SCHEMA_VERSION = "1.0"
 LINE_ID_PREFIX = "ln_"
@@ -21,58 +22,34 @@ def _pick(source, keys):
     return {key: source[key] for key in keys if key in source}
 
 
-def _sequence_item(item, variables, node_id):
+def _sequence_item(item, bindings, node_id):
     """Copy one dialogue line, jump, or mutation without its editor-only line number."""
     kind = item.get("type")
     fields = SEQUENCE_ITEMS.get(kind, {}) if isinstance(kind, str) else {}
     result = _pick(item, ("type", *fields))
     if kind == "mutation" and "var" in item:
-        scope = None
-
-        for variable in variables:
-            if variable["name"] != item["var"]:
-                continue
-
-            if variable["scope"] == "global":
-                scope = "global"
-
-            if variable["scope"] == "local" and variable.get("node_id") == node_id:
-                scope = "local"
-                break
-
-        if scope is not None:
-            result["scope"] = scope
+        variable = resolve_variable(bindings, node_id, item["var"])
+        if variable is not None:
+            result["scope"] = variable["scope"]
 
     return result
 
 
-def _choice(choice, variables, node_id):
+def _choice(choice, bindings, node_id):
     result = _pick(choice, CHOICE_FIELDS)
 
     effects = []
 
     for effect in choice.get("effects", []):
-        scope = None
-
-        for variable in variables:
-            if variable["name"] != effect["var"]:
-                continue
-
-            if variable["scope"] == "global":
-                scope = "global"
-
-            if variable["scope"] == "local" and variable.get("node_id") == node_id:
-                scope = "local"
-                break
-
+        variable = resolve_variable(bindings, node_id, effect["var"])
         exported_effect = {
             "var": effect["var"],
             "op": effect["op"],
             "value": int(effect["value"])
         }
 
-        if scope is not None:
-            exported_effect["scope"] = scope
+        if variable is not None:
+            exported_effect["scope"] = variable["scope"]
 
         effects.append(exported_effect)
 
@@ -107,15 +84,15 @@ def _variable(variable):
     return result
 
 
-def _node(node, variables):
+def _node(node, bindings):
     node_id = node.get("id")
     built = _pick(node, ("id", "metadata"))
     if isinstance(built.get("metadata"), dict):
         built["metadata"] = dict(built["metadata"])
     if "sequence" in node:
-        built["sequence"] = [_sequence_item(item, variables, node_id) for item in node["sequence"]]
+        built["sequence"] = [_sequence_item(item, bindings, node_id) for item in node["sequence"]]
     if "choices" in node:
-        built["choices"] = [_choice(choice, variables, node_id) for choice in node["choices"]]
+        built["choices"] = [_choice(choice, bindings, node_id) for choice in node["choices"]]
     return built
 
 
@@ -202,7 +179,8 @@ def compile_to_json(ast):
         raise GraphValidationError([_name_field(item) for item in diagnostics])
 
     variables = ast.get("variables", [])
-    nodes = [_node(node, variables) for node in ast["nodes"]]
+    bindings = index_variables(variables)
+    nodes = [_node(node, bindings) for node in ast["nodes"]]
     _assign_line_ids(nodes)
     export = {
         "schema_version": SCHEMA_VERSION,

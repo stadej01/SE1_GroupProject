@@ -11,11 +11,12 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from dialogue_graph import GraphValidationError, build_graph, check_continuity, parse_markdown_to_ast
+from dialogue_graph.playtest import build_playtest, describe_missing_targets
 from .assets import frontend_assets
 from .models import Draft
 
 MAX_SOURCE_CHARS = 200_000
-DEMO_SOURCE = Path(__file__).resolve().parents[2] / "fixtures" / "merchant.md"
+DEMO_SOURCE = Path(__file__).resolve().parents[2] / "fixtures" / "merchant-playtest.md"
 
 def _error(message, status=400):
     return JsonResponse({"ok": False, "diagnostics": [
@@ -61,11 +62,12 @@ def sync(request):
     payload, error = _payload(request)
     if error is not None:
         return error
+    ast = parse_markdown_to_ast(payload["markdown_source"])
     try:
-        graph = build_graph(parse_markdown_to_ast(payload["markdown_source"]))
+        graph = build_graph(ast)
     except GraphValidationError as exc:
-        return JsonResponse({"ok": False, "diagnostics": exc.diagnostics}, status=422)
-    return JsonResponse({"ok": True, "graph": graph, "diagnostics": []})
+        return JsonResponse({"ok": False, "diagnostics": describe_missing_targets(ast, exc.diagnostics)}, status=422)
+    return JsonResponse({"ok": True, "graph": graph, "playtest": build_playtest(ast), "diagnostics": []})
 
 
 @never_cache

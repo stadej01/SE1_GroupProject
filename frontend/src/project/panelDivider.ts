@@ -55,15 +55,19 @@ function clearRatio(): void {
   catch { /* Nothing to clear. */ }
 }
 
-export function mountPanelDivider(workspace: HTMLElement, divider: HTMLElement, searchPanel: HTMLElement): void {
+export function mountPanelDivider(workspace: HTMLElement, divider: HTMLElement, searchPanel: HTMLElement, playtestPanel: HTMLElement): void {
   const stacked = window.matchMedia(STACKED_LAYOUT);
   let ratio = readRatio();
   let grabOffset: number | null = null;
   let moved = false;
 
   const available = () => workspace.clientWidth - divider.offsetWidth;
-  const space = () => available() - searchPanel.offsetWidth;
-  const currentWidth = () => clampSourceWidth(ratio * available(), space());
+  const space = () => available() - Math.max(searchPanel.offsetWidth, playtestPanel.offsetWidth);
+  const baseWidth = () => playtestPanel.hidden ? available() : space();
+  // The playtest layout gives a larger share of its remaining width to the graph.
+  const defaultRatio = () => playtestPanel.hidden ? DEFAULT_SOURCE_RATIO : 22 / 74;
+  const effectiveRatio = () => ratio * defaultRatio() / DEFAULT_SOURCE_RATIO;
+  const currentWidth = () => clampSourceWidth(effectiveRatio() * baseWidth(), space());
 
   function apply() {
     if (stacked.matches) { workspace.style.removeProperty(WIDTH_VARIABLE); return; }
@@ -75,7 +79,7 @@ export function mountPanelDivider(workspace: HTMLElement, divider: HTMLElement, 
     divider.setAttribute("aria-valuemax", String(values.max));
   }
   function setWidth(width: number) {
-    ratio = clampSourceWidth(width, space()) / available();
+    ratio = clampSourceWidth(width, space()) / baseWidth() * DEFAULT_SOURCE_RATIO / defaultRatio();
     apply();
   }
 
@@ -117,6 +121,7 @@ export function mountPanelDivider(workspace: HTMLElement, divider: HTMLElement, 
   const resize = new ResizeObserver(apply);
   resize.observe(workspace);
   resize.observe(searchPanel);
+  resize.observe(playtestPanel);
   stacked.addEventListener("change", apply);
   apply();
 }

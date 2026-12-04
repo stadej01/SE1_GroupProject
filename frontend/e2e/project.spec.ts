@@ -912,3 +912,63 @@ test("merchant edge labels remain clear of cards and other labels in both layout
     }
   }
 });
+
+test("Playtest follows the selected reply, ends and restarts the unsaved dialogue", async ({ page }) => {
+  await register(page);
+  await createProject(page);
+  const script = [
+    "<!-- start: Shop -->", "<!-- end: Exit -->", "[var: global integer coins = 5]",
+    "# Shop", "Seller: Welcome.", "Seller: Choose a map.",
+    '* [if coins > 5] "Buy the atlas" -> Exit', '* "Buy the map" -> Exit', "[effect: coins -= 5]",
+    "# Exit", "Seller: Thanks!",
+  ].join("\n");
+  const source = page.locator("#markdown-source");
+  const panel = page.getByRole("complementary", { name: "Playtest" });
+  await source.fill(script);
+  await page.getByRole("button", { name: "Playtest", exact: true }).click();
+  await expect(panel.getByRole("log")).toContainText("Welcome.");
+  await panel.press("Enter");
+  await expect(panel.getByRole("button", { name: /Buy the atlas/ })).toBeDisabled();
+  const buy = panel.getByRole("button", { name: /1 Buy the map/ });
+  await buy.hover();
+  await expect(page.locator('[data-id="Exit"] .play-preview')).toBeVisible();
+  await buy.click();
+  await expect(panel.getByRole("log")).toContainText("Thanks!");
+  await expect(page.locator('[data-id="Exit"] .play-current')).toContainText("CURRENT");
+  await expect(page.locator('[data-id="Shop"] .play-visited')).toContainText("Visited");
+  await expect(panel.getByText("Dialogue ended", { exact: true })).toBeVisible();
+  const value = panel.locator(".pt-variable").filter({ hasText: "coins" }).locator(".pt-value strong");
+  await expect(value).toHaveText("0");
+  await panel.getByRole("button", { name: "Play again" }).click();
+  await expect(value).toHaveText("5");
+  await expect(panel.getByRole("log")).not.toContainText("Thanks!");
+  await expect(page.locator('[data-id="Shop"] .play-current')).toBeVisible();
+  await expect(page.locator(".play-visited")).toHaveCount(0);
+  await expect(source).toHaveValue(script);
+  await panel.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(page.locator(".play-current")).toHaveCount(0);
+  await expect(page.locator("#save-status")).toHaveText("Unsaved changes");
+});
+
+test("Playtest reports the broken choice and can recheck the corrected text", async ({ page }) => {
+  await register(page);
+  await createProject(page);
+  const invalid = '<!-- start: Gate -->\n# Gate\n* "Take the bridge" -> Missing';
+  const source = page.locator("#markdown-source");
+  const panel = page.getByRole("complementary", { name: "Playtest" });
+  await source.fill(invalid);
+  await page.getByRole("button", { name: "Check continuity" }).click();
+  await expect(page.locator("#diagnostics")).toContainText("Missing");
+  await page.getByRole("button", { name: "Playtest", exact: true }).click();
+  await expect(panel.getByRole("alert")).toHaveText("Playtest can't start");
+  const issue = panel.getByRole("button", { name: /Line 3.*Take the bridge.*Missing.*In Gate/ });
+  await issue.click();
+  await expect(source).toBeFocused();
+  await expect(panel.getByRole("log")).toHaveCount(0);
+  await source.fill(invalid + "\n# Missing\nGuide: Across the bridge.");
+  await panel.getByRole("button", { name: "Check again" }).click();
+  await panel.getByRole("button", { name: /Take the bridge/ }).click();
+  await expect(panel.getByRole("log")).toContainText("Across the bridge.");
+  await expect(panel.getByText("Dialogue ended", { exact: true })).toBeVisible();
+});

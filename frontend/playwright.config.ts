@@ -2,6 +2,7 @@ import { defineConfig } from "@playwright/test";
 import { resolve } from "node:path";
 const projectSpecs = ["project.spec.ts", "team.spec.ts", "us13.spec.ts"];
 
+projectSpecs.push("playtest-graph.spec.ts");
 export default defineConfig({
   testDir: "./e2e",
   workers: 1,

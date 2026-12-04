@@ -33,6 +33,9 @@ export interface Diagnostic {
   line?: number | null;
   node_id?: string;
   message: string;
+  transition_kind?: EdgeKind;
+  choice_text?: string;
+  target?: string;
 }
 
 export interface DialogueGraph {

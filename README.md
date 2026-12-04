@@ -49,8 +49,10 @@ Drag a node, click **Save**, wait for **Saved**, then refresh. The same Markdown
 
 ## Using the editor
 
-- **Parse** builds the graph. Editing Markdown clears the old graph until you parse again.
-- Click a node to mark its source lines and edit its fields. Click a connection to mark its line. Key presses then leave the Markdown alone; click in the Markdown box to edit it. **×** and **Cancel** close the details and discard changes that are not applied. While such changes exist, clicking an empty part of the graph or another node keeps the details open; otherwise an empty click closes them and a node click switches to that node.
+- **Parse** builds the graph from the Markdown. Outside a playtest, editing the text clears the graph until the next parse.
+- **Playtest** runs the current Markdown, including unsaved edits. Choose a reply to follow its branch. The graph marks your current node and the route you took. Click a node to see its source lines while the dialogue keeps running.
+- **Restart** returns to the starting node and restores each variable to its initial value. If you edit the Markdown during a run, choose **Restart with changes** to play the new version.
+- Outside a playtest, click a node to mark its source lines and edit its fields. Click a connection to mark its line. Key presses then leave the Markdown alone; click in the Markdown box to edit it. **×** and **Cancel** close the details and discard changes that are not applied. While such changes exist, clicking an empty part of the graph or another node keeps the details open; otherwise an empty click closes them and a node click switches to that node.
 - **+ New node**, connection handles, and the controls under **Connections** edit the graph. **Parse** or **Save** applies those graph edits to Markdown.
 - **Save** stores Markdown and positions. Each successful save advances the revision. On AWS or with Neon and GitHub configured, saving a Markdown change also creates a GitHub commit under your display name.
 - Invalid Markdown can be saved. Parse shows errors and source lines to fix.

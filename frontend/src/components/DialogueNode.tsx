@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { Check, Play } from "lucide-react";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
 import type { DialogueNodeData } from "../graph/toFlow";
 import { type SearchMatch, snippetWindow } from "../editor/search";
@@ -6,6 +7,16 @@ import { cardField } from "../editor/graphSearch";
 import { PaintedText } from "../editor/PaintedText";
 import { SearchIcon } from "../editor/SearchIcon";
 
+export interface PlaytestGraphMarks {
+  current: string;
+  lastEdgeId: string | null;
+  step: number;
+  visited: ReadonlySet<string>;
+  edges: ReadonlySet<string>;
+  selected: string | null;
+  preview: { edgeId: string; target: string } | null;
+}
+export const PlaytestGraphContext = createContext<PlaytestGraphMarks | null>(null);
 export const EditingNodeContext = createContext<string | null>(null);
 export const SearchMatchContext = createContext<{
   byNode: Map<string, SearchMatch[]>; current: SearchMatch | null; references: Map<string, number>;
@@ -44,7 +55,10 @@ export function DialogueNode({ data, selected }: NodeProps<Node<DialogueNodeData
   const extra = current && current.kind !== "Choices" && !inline.some(i => i.match === current) ? current : null;
   const w = extra && snippetWindow(extra, 28);
   const editing = useContext(EditingNodeContext);
-  const chosen = editing === null ? !search.current && selected : editing === data.id;
+  const playtest = useContext(PlaytestGraphContext);
+  const playing = playtest?.current === data.id;
+  const visited = !playing && playtest?.visited.has(data.id);
+  const chosen = playtest ? playtest.selected === data.id : editing === null ? !search.current && selected : editing === data.id;
   const vertical = document.querySelector<HTMLSelectElement>("#graph-layout")?.value === "vertical";
   const hovered = search.hovering === data.id;
   const muted = search.hovering ? (!hovered && !search.sources.has(data.id) ? "hover-fade" : "") : search.byNode.size && !hits.length ? "search-dim" : "";
@@ -54,10 +68,19 @@ export function DialogueNode({ data, selected }: NodeProps<Node<DialogueNodeData
   if (exits?.choices) details.push(count(exits.choices, "choice"));
   if (exits?.jumps) details.push(count(exits.jumps, "jump"));
   const refs = search.references.get(data.id) ?? 0;
-  return <div className={["dlg-node", current && "search-node", chosen && "selected-node", hovered && "hover-node", muted].filter(Boolean).join(" ")}
+  const endpoints = <>
+    {data.is_start && <span className="dlg-node__start">START</span>}
+    {data.is_end && <span className="dlg-node__end">END</span>}
+  </>;
+  return <div className={["dlg-node", playing && "play-current", visited && "play-visited", playtest?.preview?.target === data.id && "play-preview", current && "search-node", chosen && "selected-node", hovered && "hover-node", muted].filter(Boolean).join(" ")}
     style={{ borderLeftColor: SWATCH[data.color ?? ""] ?? "#7f8fa1" }}>
     <Handle type="target" position={vertical ? Position.Top : Position.Left} id="in"/>
     {hits.length > 0 && <span className="node-hit-count">{hits.length}</span>}
+    {playtest && <div className="dlg-node__play-flags">
+      {endpoints}
+      {playing && <span className="dlg-node__current-flag"><Play aria-hidden="true" />CURRENT</span>}
+      {visited && <span className="dlg-node__visited-flag"><Check aria-hidden="true" />Visited</span>}
+    </div>}
     <div className="dlg-node__heading"><div className="dlg-node__id" title={data.id}>{paint("id", data.id)}</div>
       <div className="dlg-node__markers">
         {commentCount > 0 && (
@@ -67,8 +90,7 @@ export function DialogueNode({ data, selected }: NodeProps<Node<DialogueNodeData
             <span className="visually-hidden"> comment{commentCount === 1 ? "" : "s"}</span>
           </span>
         )}
-        {data.is_start && <span className="dlg-node__start">START</span>}
-        {data.is_end && <span className="dlg-node__end">END</span>}
+        {!playtest && endpoints}
       </div>
     </div>
     <div className="dlg-node__preview">{data.dialogue_lines?.length ? data.dialogue_lines.map((line, i) =>

@@ -83,6 +83,62 @@ class EditorTests(TestCase):
         self.assertEqual(graph["edges"][0]["target"], "B")
         self.assertEqual(Draft.objects.get().markdown_source, original)
 
+    def test_sync_playtest_retains_order_scope_typed_values_and_choice_effects(self):
+        source = "\n".join([
+            "<!-- start: Shop -->", "[var: global integer coins = +05]", "# Shop",
+            '[var: local string item = "map"]', "Seller: Hello.", "[set: coins = coins + 1]",
+            "[if coins > 10] <<jump: Exit>>", '* [if coins >= 5] "Buy" -> Exit',
+            "[effect: coins -= 5]", "# Exit", "Seller: Goodbye.",
+        ])
+        body = self.post_sync(source).json()
+        data = body["playtest"]
+        self.assertEqual(body["graph"]["start_nodes"], ["Shop"])
+        self.assertEqual([(v["initial_value"], v["source_line"]) for v in data["variables"]], [(5, 2), ("map", 4)])
+        self.assertEqual(data["variables"][1]["node_id"], "Shop")
+        shop = data["nodes"][0]
+        self.assertEqual([(i["type"], i["source_line"]) for i in shop["sequence"]],
+                         [("dialogue", 5), ("mutation", 6), ("jump", 7)])
+        self.assertEqual(shop["choices"], [{
+            "text": "Buy", "target": "Exit", "condition": "coins >= 5", "source_line": 8,
+            "effects": [{"var": "coins", "op": "subtract", "value": 5, "source_line": 9}],
+        }])
+
+    def test_playtest_uses_the_same_scoped_declarations_that_validate_choice_effects(self):
+        source = '\n'.join([
+            '<!-- start: Shop -->', '[var: global string coins = "old"]', '[var: global integer coins = 8]',
+            '# Shop', '[var: local boolean coins = false]', '[var: local integer coins = 3]',
+            '* "Pay locally" -> Exit', '[effect: coins -= 1]',
+            '# Exit', '* "Pay globally" -> Shop', '[effect: coins -= 1]',
+        ])
+        response = self.post_sync(source)
+        self.assertEqual(response.status_code, 200)
+        values = [(v.get("node_id"), v["name"], v["initial_value"]) for v in response.json()["playtest"]["variables"]]
+        self.assertEqual(values, [(None, "coins", 8), ("Shop", "coins", 3)])
+        for scope, initial in [("local", "3"), ("global", "8")]:
+            invalid = source.replace(f"{scope} integer coins = {initial}", f"{scope} boolean coins = false")
+            with self.subTest(scope=scope):
+                response = self.post_sync(invalid)
+                self.assertEqual(response.status_code, 422)
+                self.assertNotIn("playtest", response.json())
+
+    def test_playtest_reports_each_broken_choice_and_jump_without_starting(self):
+        result = self.post_sync('<!-- start: A -->\n# A\n* "Buy" -> Misspelled\n<<jump: Also_missing>>')
+        self.assertEqual(result.status_code, 422)
+        self.assertNotIn("playtest", result.json())
+        issues = {d["line"]: d for d in result.json()["diagnostics"]}
+        self.assertEqual((issues[3]["node_id"], issues[3]["choice_text"], issues[3]["target"]),
+                         ("A", "Buy", "Misspelled"))
+        self.assertEqual((issues[4]["transition_kind"], issues[4]["target"]), ("jump", "Also_missing"))
+
+    def test_new_demo_has_declared_variables_and_opening_an_existing_draft_preserves_its_text(self):
+        script = Draft.objects.get().markdown_source
+        parsed = self.post_sync(script).json()["playtest"]
+        values = {v["name"]: v["initial_value"] for v in parsed["variables"]}
+        self.assertEqual(values, {"gold": 70, "talk_count": 0, "visited_merchant": False, "has_stolen_amulet": False})
+        legacy = '# Legacy\nWriter: My original draft.'
+        self.assertEqual(self.save_draft(legacy).status_code, 200)
+        self.assertEqual(self.client.get("/").context["markdown_source"], legacy)
+
     def test_continuity_endpoint_reports_missing_destination_without_blocking_result(self):
         result = self.post_continuity('<!-- start: A -->\n# A\n* "Go" -> Missing\n')
 
