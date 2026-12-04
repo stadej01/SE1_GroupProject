@@ -1,8 +1,6 @@
 """Project the validated parser output into a browser playtest, retaining source lines."""
 
-import json
-
-from .variables import index_variables
+from .variables import index_variables, initial_value
 
 
 def _integer(raw):
@@ -14,31 +12,18 @@ def _integer(raw):
     return value if abs(value) <= 2**53 - 1 else raw
 
 
-def _variable(variable):
-    raw = variable["initial_value"]
-    kind = variable["type"]
-    if kind == "integer":
-        value = _integer(raw)
-    elif kind == "boolean":
-        value = raw.lower() == "true"
-    else:
-        value = json.loads(raw)
-    return {**variable, "initial_value": value}
-
-
 def _choice(choice):
-    return {
-        "text": choice["text"],
-        "target": choice["target"],
-        "condition": choice["condition"],
-        "source_line": choice["source_line"],
-        "effects": [{**effect, "value": _integer(effect["value"])} for effect in choice["effects"]],
-    }
+    result = {key: choice[key] for key in ("text", "target", "condition", "source_line")}
+    result["effects"] = [{**effect, "value": _integer(effect["value"])} for effect in choice["effects"]]
+    return result
 
 
 def build_playtest(ast):
     return {
-        "variables": [_variable(variable) for variable in index_variables(ast["variables"]).values()],
+        "variables": [
+            {**var, "initial_value": initial_value(var, integer=_integer)}
+            for var in index_variables(ast["variables"]).values()
+        ],
         "nodes": [{
             "id": node["id"],
             "sequence": [

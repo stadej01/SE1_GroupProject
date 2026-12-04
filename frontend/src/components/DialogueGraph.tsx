@@ -272,7 +272,7 @@ export function DialogueGraph({
   const displayedEdges = liveEdges.map(edge => {
     const incoming = hovering && edge.target === hovering;
     const preview = playtest?.preview?.edgeId === edge.id;
-    const visited = playtest?.edges.has(edge.id);
+    const visited = playtest?.run.visitedEdges.has(edge.id);
     const state = preview ? "play-preview" : visited ? "play-visited" : hovering ? (incoming ? "incoming" : "faded") : "";
     const hits = byEdge.get(edge.id) ?? [];
     let label = edge.label;
@@ -282,7 +282,7 @@ export function DialogueGraph({
       const prefix = edge.data?.condition ? `[if ${edge.data.condition}] ` : "";
       label = <>{prefix}<PaintedText text={text} hits={hits} current={current} from={quote.start} to={quote.end}/></>;
     }
-    return { ...edge, label, data: { ...edge.data, traversal: playtest?.lastEdgeId === edge.id ? playtest.step : undefined, labelClass: state + (hits.length ? " has-match" : !hovering && byNode.size ? " search-dim" : "") },
+    return { ...edge, label, data: { ...edge.data, traversal: playtest?.run.lastEdgeId === edge.id ? playtest.run.log.length : undefined, labelClass: state + (hits.length ? " has-match" : !hovering && byNode.size ? " search-dim" : "") },
       style: preview || visited ? { ...edge.style, stroke: "#245c9a", strokeWidth: 3,
         strokeDasharray: preview ? "5 4" : edge.style?.strokeDasharray } : incoming ? { ...edge.style, stroke: "#245c9a", strokeWidth: 2.6 } : { ...edge.style, opacity: hovering ? .22 : 1 },
       markerEnd: (incoming || visited || preview) && typeof edge.markerEnd === "object" ? { ...edge.markerEnd, color: "#245c9a" } : edge.markerEnd };
@@ -355,7 +355,7 @@ export function DialogueGraph({
         key={`${graph.snapshot_id}-${vertical}-${rotateLabels}`}
       >
         <Background gap={24} />
-        <GraphControls bounds={bounds} playingNode={playtest?.current} selection={selection} ids={liveNodes.filter(node => byNode.has(node.id)).map(node => node.id)} />
+        <GraphControls bounds={bounds} playingNode={playtest?.run.nodeId} selection={selection} ids={liveNodes.filter(node => byNode.has(node.id)).map(node => node.id)} />
       </ReactFlow>
       </EdgeLabelContext.Provider>
       </SearchMatchContext.Provider>

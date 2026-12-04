@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
-import { test } from "vitest";
+import { test } from "node:test";
 import { locateNode } from "./graphEdits";
 import { patchNodeSource } from "./patchNode";
 

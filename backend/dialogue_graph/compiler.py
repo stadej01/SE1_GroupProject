@@ -5,12 +5,11 @@ node positions, and review comments is left out.
 """
 
 import hashlib
-import json
 from datetime import datetime, timezone
 
 from .export_schema import CHOICE_FIELDS, SEQUENCE_ITEMS, validate_export
 from .validator import GraphValidationError, validate_graph_integrity
-from .variables import index_variables, resolve_variable
+from .variables import index_variables, initial_value, resolve_variable
 
 SCHEMA_VERSION = "1.0"
 LINE_ID_PREFIX = "ln_"
@@ -60,27 +59,10 @@ def _choice(choice, bindings, node_id):
 
 
 def _variable(variable):
-    raw = variable["initial_value"]
-
-    if variable["type"] == "boolean":
-        value = raw.lower() == "true"
-    elif variable["type"] == "integer":
-        value = int(raw)
-    elif variable["type"] == "string":
-        value = json.loads(raw)
-    else:
-        value = raw
-
-    result = {
-        "name": variable["name"],
-        "type": variable["type"],
-        "scope": variable["scope"],
-        "initial_value": value
-    }
-
+    result = _pick(variable, ("name", "type", "scope"))
+    result["initial_value"] = initial_value(variable)
     if variable["scope"] == "local":
         result["node_id"] = variable["node_id"]
-
     return result
 
 

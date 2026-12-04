@@ -5,18 +5,12 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../componen
 import { RadioGroup, RadioGroupItem } from "../components/ui/radio-group";
 import type { Diagnostic } from "../graph/contract";
 import type { PlaytestChoice, PlaytestLogEntry, PlaytestRun } from "./playtest";
-
-export type PanelState =
-  | { kind: "loading" }
-  | { kind: "issues"; diagnostics: Diagnostic[] }
-  | { kind: "no-start" }
-  | { kind: "pick-start"; starts: string[] }
-  | { kind: "running"; run: PlaytestRun; stale: boolean; errorLine?: string };
+import type { PanelState } from "./playtestPanelState";
 
 interface Actions {
   close(): void;
   check(): void;
-  start(startNodeId: string): void;
+  start(id: string): void;
   next(): void;
   choose(index: number): void;
   restart(): void;
@@ -199,7 +193,7 @@ export default function PlaytestPanel({ state, actions }: { state: PanelState; a
       </div>
     </header>
     {state.kind === "loading" && <div className="pt-state" role="status">Checking the Markdown…</div>}
-    {state.kind === "pick-start" && <StartingNodePicker starts={state.starts} start={actions.start} />}
+    {state.kind === "pick-start" && <StartingNodePicker starts={state.snapshot.graph.start_nodes} start={actions.start} />}
     {state.kind === "issues" && <Blocked diagnostics={state.diagnostics} actions={actions} />}
     {state.kind === "no-start" && <Blocked actions={actions} />}
     {state.kind === "running" && <>

@@ -6,15 +6,12 @@ import { type SearchMatch, snippetWindow } from "../editor/search";
 import { cardField } from "../editor/graphSearch";
 import { PaintedText } from "../editor/PaintedText";
 import { SearchIcon } from "../editor/SearchIcon";
+import type { PlaytestChoice, PlaytestRun } from "../editor/playtest";
 
 export interface PlaytestGraphMarks {
-  current: string;
-  lastEdgeId: string | null;
-  step: number;
-  visited: ReadonlySet<string>;
-  edges: ReadonlySet<string>;
+  run: PlaytestRun;
   selected: string | null;
-  preview: { edgeId: string; target: string } | null;
+  preview: Pick<PlaytestChoice, "edgeId" | "target"> | null;
 }
 export const PlaytestGraphContext = createContext<PlaytestGraphMarks | null>(null);
 export const EditingNodeContext = createContext<string | null>(null);
@@ -56,8 +53,8 @@ export function DialogueNode({ data, selected }: NodeProps<Node<DialogueNodeData
   const w = extra && snippetWindow(extra, 28);
   const editing = useContext(EditingNodeContext);
   const playtest = useContext(PlaytestGraphContext);
-  const playing = playtest?.current === data.id;
-  const visited = !playing && playtest?.visited.has(data.id);
+  const playing = playtest?.run.nodeId === data.id;
+  const visited = !playing && playtest?.run.visitedNodes.has(data.id);
   const chosen = playtest ? playtest.selected === data.id : editing === null ? !search.current && selected : editing === data.id;
   const vertical = document.querySelector<HTMLSelectElement>("#graph-layout")?.value === "vertical";
   const hovered = search.hovering === data.id;

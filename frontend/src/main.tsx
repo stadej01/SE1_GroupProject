@@ -56,7 +56,7 @@ lineMark.hidden = true;
 source.parentElement!.append(lineMark);
 let markedLines: { first: number; last: number } | null = null;
 const diagnosticPanel = element("diagnostics-panel");
-const diagnosticList = element("diagnostics");
+const diagnosticList = createRoot(element("diagnostics"));
 const getCsrfToken = () => readCsrfToken(document.cookie, app.dataset.csrfCookie!);
 const request = createRequest(getCsrfToken);
 const store = createStore({ openUrl: app.dataset.openUrl, saveUrl: app.dataset.saveUrl!, getCsrfToken, request });
@@ -258,10 +258,7 @@ function renderGraph(refreshTools = true) {
   selectedFooter.hidden = !showSelection;
   element("graph-summary").hidden = showSelection;
   graphCount.textContent = `${graph.nodes.length} nodes · ${graph.edges.length} connections`;
-  const marks: PlaytestGraphMarks | null = playRun && {
-    current: playRun.nodeId, visited: playRun.visitedNodes, edges: playRun.visitedEdges,
-    selected: playSelection, preview: playPreview, lastEdgeId: playRun.lastEdgeId, step: playRun.log.length,
-  };
+  const marks = playRun && { run: playRun, selected: playSelection, preview: playPreview };
   root.render(<CommentCountContext.Provider value={commentCounts(comments.values())}><EditingNodeContext.Provider value={nodePanel.hidden ? null : selectedNodeId}><DialogueGraph key={graphRenderVersion + (verticalLayout ? 100000 : 0) + (rotateLabels ? 200000 : 0)} graph={graph} playtest={marks} savedPositions={positions}
   selection={search.selection} graphMarkdown={playRun ? playSource : pendingMarkdown ?? source.value} findReferences={search.open} vertical={verticalLayout} rotateLabels={rotateLabels}
   onSelectEdge={selectEdge}
@@ -509,13 +506,12 @@ element("hide-problems").onclick = () => { setProblemsOpen(false); problemsToggl
 function showDiagnostics(diagnostics: Diagnostic[], mode: "parse" | "continuity" = "parse", snapshot = source.value) {
   const visibleSource = snapshot === source.value;
   search.setDiagnostics(visibleSource ? diagnostics : []);
-  diagnosticList.replaceChildren();
   problemsToggle.hidden = !diagnostics.length && mode !== "continuity";
   setProblemsOpen(diagnostics.length > 0);
-  const noun = diagnostics.some(item => item.severity === "error") && mode === "parse" ? "error" : "issue";
+  const hasErrors = diagnostics.some(item => item.severity === "error");
+  const noun = hasErrors && mode === "parse" ? "error" : "issue";
   problemsToggle.textContent = diagnostics.length ? `${diagnostics.length} ${noun}${diagnostics.length === 1 ? "" : "s"}` : "No continuity issues";
   element("diagnostics-count").textContent = String(diagnostics.length);
-  const hasErrors = diagnostics.some(item => item.severity === "error");
   diagnosticPanel.dataset.severity = hasErrors ? "error" : "warning";
   element("diagnostics-heading").textContent = mode === "continuity"
     ? "Continuity"
@@ -525,39 +521,23 @@ function showDiagnostics(diagnostics: Diagnostic[], mode: "parse" | "continuity"
     : hasErrors
       ? "The graph updates once these are fixed."
       : "Select a starting node before validating or playtesting the dialogue.";
-  for (const diagnostic of diagnostics) {
-    const li = document.createElement("li");
-    const row = document.createElement(diagnostic.line ? "button" : "div");
-    row.className = "diagnostic-row";
-    row.dataset.severity = diagnostic.severity;
-    const icon = document.createElement("span");
-    icon.className = "diagnostic-icon";
-    icon.setAttribute("role", "img");
-    icon.setAttribute("aria-label", diagnostic.severity);
-    icon.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 10 18H2L12 3Zm0 7v5m0 2v1"/></svg>';
-    const line = document.createElement("span");
-    line.className = "diagnostic-line";
-    line.textContent = diagnostic.line ? `Line ${diagnostic.line}:` : "";
-    row.append(icon, line);
-    if (diagnostic.node_id) {
-      const owner = document.createElement("span");
-      owner.className = "diagnostic-node";
-      owner.textContent = diagnostic.node_id;
-      row.append(owner);
-    }
-    const message = document.createElement("span");
-    message.className = "diagnostic-message";
-    message.textContent = diagnostic.message;
-    row.append(message);
-    if (row instanceof HTMLButtonElement) {
-      row.type = "button";
-      row.disabled = !visibleSource;
-      if (!visibleSource) row.title = "Parse to locate this issue in the Markdown.";
-      row.addEventListener("click", () => jumpToLine(diagnostic.line!));
-    }
-    li.append(row);
-    diagnosticList.append(li);
-  }
+  diagnosticList.render(diagnostics.map(({ line, node_id, message, severity }, index) => {
+    const content = <>
+      <span className="diagnostic-icon" role="img" aria-label={severity}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+          <path d="m12 3 10 18H2L12 3Zm0 7v5m0 2v1"/>
+        </svg>
+      </span>
+      <span className="diagnostic-line">{line ? `Line ${line}:` : ""}</span>
+      {node_id && <span className="diagnostic-node">{node_id}</span>}
+      <span className="diagnostic-message">{message}</span>
+    </>;
+    const row = { className: "diagnostic-row", "data-severity": severity };
+    return <li key={index}>{line
+      ? <button {...row} type="button" disabled={!visibleSource} title={visibleSource ? undefined : "Parse to locate this issue in the Markdown."}
+          onClick={() => jumpToLine(line)}>{content}</button>
+      : <div {...row}>{content}</div>}</li>;
+  }));
 }
 
 async function syncMarkdown(submittedSource: string) {
@@ -597,7 +577,6 @@ async function syncMarkdown(submittedSource: string) {
     editingGraph = graph;
     refreshSearch();
     closeNodeEditor();
-    renderGraph();
     parseStatus.textContent = "In sync";
     showDiagnostics(graph.diagnostics);
     updateSaveStatus();
@@ -1408,18 +1387,20 @@ const playtest = mountPlaytest({
     }
     return { diagnostics: result?.diagnostics ?? [{ severity: "error", message: "Could not load this version of the dialogue. Check again." }] };
   },
-  onChange({ run, preview, progressed }) {
+  onPreview(choice) {
+    playPreview = choice;
+    renderGraph(false);
+  },
+  onRun(run) {
     const wasRunning = playRun !== null;
     playRun = run;
-    playPreview = preview;
-    if (progressed) {
-      playSelection = null;
-      clearLineMark();
-      selectedNodeIds.clear();
-      selectedEdgeIds.clear();
-      refreshDeleteButton();
-      if (!run) updatePosition();
-    }
+    playPreview = null;
+    playSelection = null;
+    clearLineMark();
+    selectedNodeIds.clear();
+    selectedEdgeIds.clear();
+    refreshDeleteButton();
+    if (!run) updatePosition();
     if (wasRunning && !run) graphRenderVersion++;
     if (run || editingGraph) renderGraph(false);
     else if (wasRunning) emptyGraph("Markdown changed. Parse again to refresh the graph.");

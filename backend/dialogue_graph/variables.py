@@ -1,4 +1,6 @@
-"""Name resolution shared by effect validation, export, and playtest."""
+"""Variable declarations shared by validation, export, and playtest."""
+
+import json
 
 
 def index_variables(variables):
@@ -8,3 +10,15 @@ def index_variables(variables):
 
 def resolve_variable(bindings, node_id, name):
     return bindings.get((node_id, name)) or bindings.get((None, name))
+
+
+def initial_value(variable, *, integer=int):
+    raw = variable["initial_value"]
+    kind = variable["type"]
+    if kind == "integer":
+        return integer(raw)
+    if kind == "boolean":
+        return raw.lower() == "true"
+    if kind == "string":
+        return json.loads(raw)
+    return raw

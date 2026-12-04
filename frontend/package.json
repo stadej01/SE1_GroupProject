@@ -6,7 +6,7 @@
     "dev": "vite build --watch",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test src/graph/*.test.ts src/editor/*.test.ts src/project/*.test.ts && vitest run",
+    "test": "node --import tsx --test src/graph/*.test.ts src/editor/*.test.ts src/project/*.test.ts",
     "test:e2e": "playwright test",
     "fixture": "node scripts/update-fixture.mjs"
   },
@@ -34,7 +34,6 @@
     "tailwindcss": "^4.3.5",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",
-    "vite": "^7.3.7",
-    "vitest": "^5.1.2"
+    "vite": "^7.3.7"
   }
 }
