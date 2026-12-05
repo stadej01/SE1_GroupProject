@@ -98,7 +98,7 @@ function Replies({ choices, actions }: { choices: PlaytestChoice[]; actions: Act
 function RunActions({ run, actions, errorLine }: { run: PlaytestRun; actions: Actions; errorLine?: string }) {
   if (run.phase === "line") return <div className="pt-actions pt-continue">
     <Button className="pt-primary" onClick={actions.next}>Continue <ArrowRight aria-hidden="true" /></Button>
-    <span className="pt-hint"><kbd>Enter</kbd> or <kbd>Space</kbd></span>
+    <span className="pt-hint"><kbd>Enter</kbd></span>
   </div>;
   const allLocked = run.stopReason === "all-locked";
   const ended = run.phase === "ended";

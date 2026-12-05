@@ -132,6 +132,8 @@ export function mountPlaytest(options: Options) {
   trigger.addEventListener("click", () => panel.hidden ? void check() : close());
   panel.addEventListener("keydown", event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    // Let the browser handle Space here before React Flow's page-wide pan shortcut.
+    if (event.key === " ") event.stopPropagation();
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -149,7 +151,7 @@ export function mountPlaytest(options: Options) {
         event.preventDefault();
         actions.choose(choice.index);
       }
-    } else if ((key === "enter" || key === " ") && state.run.phase === "line"
+    } else if (key === "enter" && state.run.phase === "line"
         && !(event.target instanceof Element && event.target.closest("button, [role=button]"))) {
       event.preventDefault();
       actions.next();
