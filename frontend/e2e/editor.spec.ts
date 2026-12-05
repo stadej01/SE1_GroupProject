@@ -27,10 +27,11 @@ test("invalid Markdown saves and reloads but cannot produce a graph", async ({ p
   await page.goto("/");
   const invalid = "# A\nNarrator: Still editable.\n??? unsupported syntax";
   await page.locator("#markdown-source").fill(invalid);
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
-  await expect(page.locator("#save-status")).toHaveText("Draft saved");
   await page.getByRole("button", { name: "Parse Markdown" }).click();
   await expect(page.locator("#diagnostics")).toContainText("Line 3:");
+  await expect(page.locator("#diagnostics-help")).toContainText("You can still save this draft.");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page.locator("#save-status")).toHaveText("Draft saved");
   await expect(page.locator(".react-flow__node")).toHaveCount(0);
   await page.getByRole("button", { name: /Line 3:/ }).click();
   const selected = await page.locator("#markdown-source").evaluate((textarea: HTMLTextAreaElement) =>

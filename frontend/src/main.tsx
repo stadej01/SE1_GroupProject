@@ -524,7 +524,7 @@ function showDiagnostics(diagnostics: Diagnostic[], mode: "parse" | "continuity"
   element("diagnostics-help").textContent = mode === "continuity"
     ? ""
     : hasErrors
-      ? "The graph updates once these are fixed."
+      ? "You can still save this draft. Fix the errors and click Parse to update the graph."
       : "Select a starting node before validating or playtesting the dialogue.";
   diagnosticList.render(diagnostics.map(({ line, node_id, message, severity }, index) => {
     const content = <>

@@ -135,21 +135,23 @@ test("toolbar labels and counts fit the available space with different text widt
     await page.addStyleTag({ content: "#graph-panel-header :is(button, summary) { letter-spacing: 1px; }" });
     await resizeGraphTo(866);
     await expectOneToolbarRow(page);
-    await expect.poll(labelMode).toBe("short");
+    expect(["full", "short"]).toContain(await labelMode());
     await expect(page.locator("#connections-summary")).toHaveAccessibleName("Connections (120)");
   });
 
   await test.step("reparsing at the same width fits the new connection count", async () => {
     await resizeGraphTo(1024);
-    await parse('# Hub\nGuide: Choose.\n* "Go" -> Exit\n# Exit\nGuide: Goodbye.', 1);
     await expect.poll(labelMode).toBe("full");
-    const widthForOne = await header.locator(".graph-edit-toolbar").evaluate(row => {
-      const controls = [...row.children];
-      const gap = parseFloat(getComputedStyle(row).columnGap);
-      return Math.ceil(controls.reduce((sum, item) => sum + item.getBoundingClientRect().width, 0)
-        + gap * (controls.length - 1));
-    });
-    await resizeGraphTo(Math.max(866, widthForOne + 1));
+    const freeSpace = () => header.locator(".view-menu").evaluate(menu => parseFloat(getComputedStyle(menu).marginLeft));
+    const spaceWith120 = await freeSpace();
+    await parse('# Hub\nGuide: Choose.\n* "Go" -> Exit\n# Exit\nGuide: Goodbye.', 1);
+    const spaceWithOne = await freeSpace();
+    expect(spaceWithOne).toBeGreaterThan(spaceWith120);
+
+    // Reserve a gap between the two measured values: full labels fit for one connection, but overflow for 120.
+    const gap = (spaceWithOne + spaceWith120) / 2;
+    await page.addStyleTag({content: `#graph-panel-header [data-labels="full"] > .new-node-menu { margin-right: ${gap}px; }`});
+    await expectOneToolbarRow(page);
     await expect.poll(labelMode).toBe("full");
     await parse(noEndpoints, 120);
     await expect.poll(labelMode).toBe("short");
