@@ -20,11 +20,17 @@ export function patchNodeSource(markdown: string, node: GraphNode, fields: Recor
   const metaPattern = /^@([a-z_][a-z_0-9]*)\s*:/;
   const requested = Object.entries(fields).filter(([k]) => k !== "node_id" && k !== "speaker" && k !== "audience");
   const newMetadata: string[] = [];
-  for (const [key, value] of requested) {
-    if (!/^[a-z_][a-z_0-9]*$/.test(key)) throw new Error(`Invalid metadata field: ${key}`);
-    if (value.includes("\n") || value.includes("\r")) throw new Error(`Field ${key} must be one line.`);
-    if (value.trim()) newMetadata.push(`@${key}: ${value.trim()}`);
+ for (const [key, value] of requested) {
+  if (!/^[a-z_][a-z_0-9]*$/.test(key)) throw new Error(`Invalid metadata field: ${key}`);
+  if (value.includes("\n") || value.includes("\r")) throw new Error(`Field ${key} must be one line.`);
+
+  // US-19: Validate node color
+  if (key === "color" && !["blue", "red", "green", "purple"].includes(value)) {
+    throw new Error("Invalid color. Use blue, red, green, or purple.");
   }
+
+  if (value.trim()) newMetadata.push(`@${key}: ${value.trim()}`);
+}
   const audience = fields.audience?.trim();
   if (audience) newMetadata.unshift(`@audience: ${audience}`);
   const result = [current[0], ...newMetadata, ...dialogue.split("\n").map(line => `${speaker}: ${line}`)];
