@@ -11,20 +11,21 @@
     <header class="app-header">
       <div class="app-identity">
         {% if project %}<nav aria-label="Project navigation"><a id="back-to-projects" class="back-link" href="{{ home_url }}">← Projects</a></nav><span class="crumb-separator" aria-hidden="true">/</span><span id="project-team" class="team-name" title="{{ project.team.name }}"><span class="visually-hidden">Team: </span>{{ project.team.name }}</span><span class="crumb-separator" aria-hidden="true">/</span>{% endif %}<h1{% if project %} title="{{ project.name }}"{% endif %}>{% if project %}{{ project.name }}{% else %}Dialogue editor{% endif %}</h1>
+        <span id="save-status" class="save-status" role="status">{% if open_url %}Opening project…{% else %}Draft loaded{% endif %}</span>
       </div>
       <div class="actions" role="group" aria-label="Document actions">
         <button id="find-dialogue" type="button" aria-label="Find in dialogue" aria-expanded="false" aria-pressed="false" title="Find in dialogue (Ctrl/⌘+F)" aria-controls="dialogue-search" disabled><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
-        <span id="save-status" class="save-status" role="status">{% if open_url %}Opening project…{% else %}Draft loaded{% endif %}</span>
+        <button id="playtest-trigger" type="button" aria-controls="playtest-panel" aria-expanded="false" disabled><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg><span data-playtest-label>Playtest</span></button>
+        <span class="document-divider" aria-hidden="true"></span>
         {% if export_url %}<button id="export-button" type="button" disabled>Export JSON</button>{% endif %}
         <button id="save-button" class="primary" title="Save (Ctrl/⌘+S)" type="button" disabled>{% if open_url %}Save{% else %}Save draft{% endif %}</button>
-        {% if project %}<span id="current-user" class="current-user" title="{{ user.email }}"><span class="visually-hidden">Signed in as </span>{{ user.display_name }}</span>{% endif %}
       </div>
       {% if project %}
       {% with account_name=user.display_name|default:user.email %}
       <div class="editor-account">
         <button id="account-trigger" class="account-avatar" type="button" popovertarget="editor-account-menu" aria-label="Account: {{ account_name }}" title="{{ account_name }}">{{ account_name|first|upper }}</button>
         <div id="editor-account-menu" popover="auto">
-          <div class="account-details"><strong>{{ account_name }}</strong><span>{{ user.email }}</span></div>
+          <div class="account-details"><strong><span id="current-user"><span class="visually-hidden">Signed in as </span>{{ account_name }}</span></strong><span>{{ user.email }}</span></div>
           <form id="logout-form" method="post" action="{% url 'accounts:logout' %}">
             {% csrf_token %}<button type="submit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 20H5V4h4m6 12 4-4-4-4m4 4H9"/></svg>Log out</button>
           </form>
@@ -49,17 +50,21 @@
       <section class="source-panel panel" aria-labelledby="source-heading">
         <header class="panel-header"><div class="panel-title"><h2 id="source-heading"><label for="markdown-source">Markdown</label></h2><span id="line-count" class="badge"></span></div><button id="parse-button" type="button" aria-label="Parse Markdown" title="Parse Markdown (Ctrl/⌘+Enter)" disabled>Parse</button></header>
         <div class="source-editor"><pre id="line-numbers" class="line-numbers" aria-hidden="true">1</pre><textarea id="markdown-source" spellcheck="false" wrap="off"{% if open_url %} disabled{% endif %}>{{ markdown_source }}</textarea></div>
-        <footer class="source-footer"><span id="source-selection">Ln 1, Col 1</span></footer>
+        <section id="diagnostics-panel" class="diagnostics" aria-labelledby="diagnostics-heading" hidden>
+          <header><h2 id="diagnostics-heading">Markdown errors</h2><span id="diagnostics-count"></span><button id="hide-problems" type="button" aria-label="Hide problems">⌄</button></header>
+          <p id="diagnostics-help"></p><ul id="diagnostics"></ul>
+        </section>
+        <footer class="source-footer"><span id="source-selection">Ln 1, Col 1</span><button type="button" id="toggle-problems" aria-controls="diagnostics-panel" aria-expanded="false" hidden></button></footer>
       </section>
       <div id="panel-divider" class="panel-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize Markdown and graph panels" aria-valuenow="38" aria-valuemin="0" aria-valuemax="100"></div>
       <section class="graph-panel panel" aria-labelledby="graph-heading">
         <header id="graph-panel-header" class="panel-header"><h2 id="graph-heading" class="visually-hidden">Dialogue graph</h2></header>
         <div id="graph-root" class="graph-root"><div class="empty-state"><span class="empty-glyph" aria-hidden="true">↳</span><h3>Your story, connected.</h3><p>Parse the Markdown to see dialogue nodes, choices, and jumps.</p></div></div>
-        <footer class="graph-footer"><span class="graph-summary"><span id="parse-status" role="status">Ready to parse</span><span aria-hidden="true">·</span><span id="graph-count">Not parsed</span></span></footer>
+        <footer class="graph-footer"><span id="playtest-selection" hidden></span><span id="graph-summary" class="graph-summary"><span id="parse-status" role="status">Ready to parse</span><span aria-hidden="true">·</span><span id="graph-count">Not parsed</span></span><span id="continuity-status" role="status" aria-live="polite"></span></footer>
       </section>
       <aside id="dialogue-search" hidden></aside>
+      <aside id="playtest-panel" hidden tabindex="-1" aria-label="Playtest"></aside>
     </div>
-    <section id="diagnostics-panel" class="diagnostics" aria-labelledby="diagnostics-heading" hidden><h2 id="diagnostics-heading">Markdown needs attention</h2><p id="diagnostics-help">You can still save this {% if open_url %}project{% else %}draft{% endif %}. Fix these issues before generating the graph.</p><ul id="diagnostics"></ul></section>
     <div hidden>{% csrf_token %}</div>
     {% if project %}
     <dialog id="leave-dialog" class="leave-dialog" aria-labelledby="leave-dialog-title" aria-describedby="leave-dialog-help">

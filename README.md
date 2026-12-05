@@ -49,8 +49,8 @@ Drag a node, click **Save**, wait for **Saved**, then refresh. The same Markdown
 
 ## Using the editor
 
-- **Parse** builds the graph. Editing Markdown clears the old graph until you parse again.
-- Click a node to mark its source lines and edit its fields. Click a connection to mark its line. Key presses then leave the Markdown alone; click in the Markdown box to edit it. **×** and **Cancel** close the details and discard changes that are not applied. While such changes exist, clicking an empty part of the graph or another node keeps the details open; otherwise an empty click closes them and a node click switches to that node.
+- **Parse** builds the graph from the Markdown. Outside a playtest, editing the text clears the graph until the next parse.
+- Outside a playtest, click a node to mark its source lines and edit its fields. Click a connection to mark its line. Key presses then leave the Markdown alone; click in the Markdown box to edit it. **×** and **Cancel** close the details and discard changes that are not applied. While such changes exist, clicking an empty part of the graph or another node keeps the details open; otherwise an empty click closes them and a node click switches to that node.
 - **+ New node**, connection handles, and the controls under **Connections** edit the graph. **Parse** or **Save** applies those graph edits to Markdown.
 - **Save** stores Markdown and positions. Each successful save advances the revision. On AWS or with Neon and GitHub configured, saving a Markdown change also creates a GitHub commit under your display name.
 - Invalid Markdown can be saved. Parse shows errors and source lines to fix.
@@ -59,6 +59,17 @@ Drag a node, click **Save**, wait for **Saved**, then refresh. The same Markdown
 - `Ctrl`/`⌘` + `Enter` parses; `Ctrl`/`⌘` + `S` saves.
 - The header shows the project's team and who is signed in. **← Projects** returns to that team on the home page. With unsaved text, graph edits, or moved nodes, it first asks whether to save or discard. Closing the tab, refreshing, and **Log out** use the browser's own prompt instead.
 - If a teammate saved after you opened the project, **Save** (or **Save and leave**) is refused and you stay in the editor with your text, graph edits, and positions. **Copy my Markdown** copies what you were saving, including graph edits not yet shown in the Markdown box; if the browser refuses, the text appears for you to copy by hand. **Load latest version** asks first, then replaces your unsaved Markdown and positions with the saved version. Editing pauses while it loads; if loading fails, nothing changes.
+
+### Playtest
+
+Click **Playtest** to parse the current draft, including unsaved Markdown. A successful parse applies pending graph edits to the Markdown. If you have unfinished changes in the node editor, click **Apply to Markdown** or **Cancel** first. Parse errors block the run. You can still save the draft. Continuity warnings such as loops allow the run to start. If the script has no starting node, click **Open Starting nodes** to choose one. If it has several, choose where to start this run.
+
+Choose a reply to follow its branch. The graph highlights the current node and the path you took. During a run, you can inspect nodes, pan, and zoom. Stop the run to edit nodes, connections, starting or ending nodes, or the saved layout. You can keep editing the Markdown while the run plays the original draft. **Restart** resets the run and its variables at the same starting node. **Restart with changes** uses your edited draft.
+
+- Conditions must evaluate to a boolean. Expressions accept variable names, integers, booleans, and double-quoted strings. Use `+` and `-` for integer arithmetic. A comparison can follow the arithmetic, as in `gold - 50 >= 0`. Use `=`, `==`, or `!=` for values of the same type. Use `<`, `<=`, `>`, or `>=` for integers.
+- A local variable resets to its initial value each time the run enters its node, including on a return visit. If a local and a global share a name, the local wins inside that node. In an expression, use `global.gold` or `local.gold` to choose the scope explicitly.
+- The runner stops before the 41st consecutive automatic jump. Choosing a reply can still take you back to a node you visited.
+- With focus in the Playtest panel, press **Enter** or **Space** to continue, **1** through **9** to choose a numbered reply, **R** to restart, or **Esc** to close. When a button has focus, **Enter** and **Space** activate that button.
 
 ## Teams and members
 

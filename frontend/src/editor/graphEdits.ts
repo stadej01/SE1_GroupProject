@@ -1,5 +1,7 @@
 import type { GraphNode, GraphEdge, EdgeKind } from "../graph/contract";
 
+export const lineIdSuffix = /\s*<!--\s*#line:[\w-]+\s*-->\s*$/;
+
 /** Locate a node by stable ID in the current pending snapshot. */
 export function locateNode(source: string, id: string): Pick<GraphNode, "source_line" | "source_end_line" | "dialogue_lines"> {
   const lines = source.split("\n");
@@ -9,7 +11,7 @@ export function locateNode(source: string, id: string): Pick<GraphNode, "source_
   let end = start + 1;
   while (end < lines.length && !/^#\s+\w+\s*$/.test(lines[end])) end++;
   const dialogue_lines = lines.slice(start, end).flatMap((line, i) => {
-    const match = /^([\w ]+):\s+(.+?)(?:\s*<!--.*)?$/.exec(line);
+    const match = /^(\w[\w ]*?):\s+(.+)$/.exec(line.trim().replace(lineIdSuffix, ""));
     return match ? [{ speaker: match[1], text: match[2], source_line: start + i + 1 }] : [];
   });
   return { source_line: start + 1, source_end_line: end, dialogue_lines };

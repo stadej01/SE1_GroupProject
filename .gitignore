@@ -18,6 +18,8 @@ node_modules/
 test-results/
 playwright-report/
 
+.vscode/
+
 .DS_Store
 __MACOSX/
 .Spotlight-V100/

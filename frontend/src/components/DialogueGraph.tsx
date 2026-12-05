@@ -28,7 +28,7 @@ import type {
 import { EDGE_STYLE, NODE_H, NODE_W, type Box, toFlow } from "../graph/toFlow";
 import { referenceCounts, type SearchSelection } from "../editor/search";
 import { searchOnGraph } from "../editor/graphSearch";
-import { SearchMatchContext, DialogueNode } from "./DialogueNode";
+import { SearchMatchContext, DialogueNode, PlaytestGraphContext, type PlaytestGraphMarks } from "./DialogueNode";
 import { analyzeLine } from "../editor/highlight";
 import { PaintedText } from "../editor/PaintedText";
 import { graphBounds, labelSpots, placeLabels } from "../graph/labels";
@@ -44,6 +44,7 @@ const edgeTypes = { default: LabeledEdge, loop: LoopEdge };
 
 interface Props {
   graph: Graph;
+  playtest?: PlaytestGraphMarks | null;
   selection: SearchSelection;
   graphMarkdown: string;
   findReferences(id: string): void;
@@ -112,11 +113,30 @@ const LEGEND = [
 
 const SEARCH_MIN_ZOOM = 1;
 
-function GraphControls({ bounds, ids, selection }: { bounds: Box; ids: string[]; selection: SearchSelection }) {
+function playtestViewport(graph: Box, node: Box, width: number, height: number) {
+  const area = { x: 14, y: 24, width: width - 28, height: height - 82 };
+  const fit = Math.min(area.width / graph.width, area.height / graph.height, 1.08);
+  const zoom = Math.min(Math.max(0.7, fit), area.width / node.width, area.height / node.height);
+
+  function offset(start: number, span: number, center: number, length: number) {
+    if (span * zoom <= length) return (length - span * zoom) / 2 - start * zoom;
+    const centered = length / 2 - center * zoom;
+    return Math.max(length - (start + span) * zoom, Math.min(-start * zoom, centered));
+  }
+  return {
+    x: area.x + offset(graph.x, graph.width, node.x + node.width / 2, area.width),
+    y: area.y + offset(graph.y, graph.height, node.y + node.height / 2, area.height),
+    zoom,
+  };
+}
+
+function GraphControls({ bounds, ids, selection, playingNode }: {
+  bounds: Box; ids: string[]; selection: SearchSelection; playingNode?: string;
+}) {
   const ready = useNodesInitialized();
   const width = useStore(s => s.width);
   const height = useStore(s => s.height);
-  const nodeId = selection.current?.inGraph ? selection.current.node : null;
+  const nodeId = playingNode ?? (selection.current?.inGraph ? selection.current.node : null);
   const nodeHeight = useStore(s => nodeId ? s.nodeLookup.get(nodeId)?.measured.height : undefined);
   const { setViewport, getNodesBounds, getViewport } = useReactFlow();
   const latest = useRef(bounds);
@@ -136,6 +156,11 @@ function GraphControls({ bounds, ids, selection }: { bounds: Box; ids: string[];
       return;
     }
     const box = getNodesBounds([nodeId]);
+    if (playingNode) {
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      void setViewport(playtestViewport(latest.current, box, width, height), { duration: reduced ? 0 : 420 });
+      return;
+    }
     const area = searchViewport(width, height, box);
     const maxFit = Math.min((area.width - 24) / box.width, (area.height - 24) / box.height);
     const zoom = Math.max(SEARCH_MIN_ZOOM, Math.min(getViewport().zoom, maxFit));
@@ -144,7 +169,7 @@ function GraphControls({ bounds, ids, selection }: { bounds: Box; ids: string[];
       y: area.y + area.height / 2 - (box.y + box.height / 2) * zoom,
       zoom,
     });
-  }, [selection, nodeId, nodeHeight, ready, width, height, fit, getNodesBounds, getViewport, setViewport]);
+  }, [selection, nodeId, playingNode, nodeHeight, ready, width, height, fit, getNodesBounds, getViewport, setViewport]);
   return <Controls showInteractive={false} showFitView={false}>
     <ControlButton className="react-flow__controls-fitview" title="Fit view" aria-label="Fit view" onClick={() => fit(latest.current)}>
       <svg viewBox="0 0 32 30" aria-hidden="true"><path d={FIT_ICON}/></svg>
@@ -166,7 +191,7 @@ function searchViewport(width: number, height: number, box: Box): Box {
 }
 
 export function DialogueGraph({
-  graph,
+  graph, playtest = null,
   savedPositions,
   selection, graphMarkdown, findReferences,
   onSelectNode,
@@ -246,7 +271,9 @@ export function DialogueGraph({
 
   const displayedEdges = liveEdges.map(edge => {
     const incoming = hovering && edge.target === hovering;
-    const state = hovering ? (incoming ? "incoming" : "faded") : "";
+    const preview = playtest?.preview?.edgeId === edge.id;
+    const visited = playtest?.run.visitedEdges.has(edge.id);
+    const state = preview ? "play-preview" : visited ? "play-visited" : hovering ? (incoming ? "incoming" : "faded") : "";
     const hits = byEdge.get(edge.id) ?? [];
     let label = edge.label;
     if (hits.length && typeof label === "string") {
@@ -255,13 +282,15 @@ export function DialogueGraph({
       const prefix = edge.data?.condition ? `[if ${edge.data.condition}] ` : "";
       label = <>{prefix}<PaintedText text={text} hits={hits} current={current} from={quote.start} to={quote.end}/></>;
     }
-    return { ...edge, label, data: { ...edge.data, labelClass: state + (hits.length ? " has-match" : !hovering && byNode.size ? " search-dim" : "") },
-      style: incoming ? { ...edge.style, stroke: "#245c9a", strokeWidth: 2.6 } : { ...edge.style, opacity: hovering ? .22 : 1 },
-      markerEnd: incoming && typeof edge.markerEnd === "object" ? { ...edge.markerEnd, color: "#245c9a" } : edge.markerEnd };
+    return { ...edge, label, data: { ...edge.data, traversal: playtest?.run.lastEdgeId === edge.id ? playtest.run.log.length : undefined, labelClass: state + (hits.length ? " has-match" : !hovering && byNode.size ? " search-dim" : "") },
+      style: preview || visited ? { ...edge.style, stroke: "#245c9a", strokeWidth: 3,
+        strokeDasharray: preview ? "5 4" : edge.style?.strokeDasharray } : incoming ? { ...edge.style, stroke: "#245c9a", strokeWidth: 2.6 } : { ...edge.style, opacity: hovering ? .22 : 1 },
+      markerEnd: (incoming || visited || preview) && typeof edge.markerEnd === "object" ? { ...edge.markerEnd, color: "#245c9a" } : edge.markerEnd };
   });
 
   return (
     <div className="dlg-canvas">
+      <PlaytestGraphContext.Provider value={playtest}>
       <SearchMatchContext.Provider value={{ byNode, current, references, graphOnly, findReferences, hovering, sources }}>
       <EdgeLabelContext.Provider value={steps}>
       <ReactFlow
@@ -314,6 +343,7 @@ export function DialogueGraph({
           nodes.forEach(node => onMoveNode(node.id, node.position))
         }
 
+        nodesDraggable={!playtest}
         nodesConnectable={Boolean(onConnectNodes)}
         edgesReconnectable={false}
         deleteKeyCode={null}
@@ -326,10 +356,11 @@ export function DialogueGraph({
         key={`${graph.snapshot_id}-${vertical}-${rotateLabels}`}
       >
         <Background gap={24} />
-        <GraphControls bounds={bounds} selection={selection} ids={liveNodes.filter(node => byNode.has(node.id)).map(node => node.id)} />
+        <GraphControls bounds={bounds} playingNode={playtest?.run.nodeId} selection={selection} ids={liveNodes.filter(node => byNode.has(node.id)).map(node => node.id)} />
       </ReactFlow>
       </EdgeLabelContext.Provider>
       </SearchMatchContext.Provider>
+      </PlaytestGraphContext.Provider>
 
       {onEditNode && (
         <div className="dlg-edit-hint">
@@ -338,7 +369,10 @@ export function DialogueGraph({
       )}
 
       <div className="dlg-legend" aria-label="Edge legend">
-        {LEGEND.map(([label, style]) => (
+        {playtest ? <>
+          <span className="dlg-legend__item"><i className="dlg-legend__current" />Current node</span>
+          <span className="dlg-legend__item"><i className="dlg-legend__path" />Path taken</span>
+        </> : LEGEND.map(([label, style]) => (
           <span className="dlg-legend__item" key={label}>
             <svg width="28" height="8" aria-hidden>
               <line x1="0" y1="4" x2="28" y2="4" {...style} />
@@ -348,15 +382,7 @@ export function DialogueGraph({
         ))}
       </div>
 
-      {graph.diagnostics.length > 0 && (
-        <ul className="dlg-diagnostics">
-          {graph.diagnostics.map((d, i) => (
-            <li key={i}>
-              Line {d.line ?? "?"}: {d.message}
-            </li>
-          ))}
-        </ul>
-      )}
+
     </div>
   );
 }

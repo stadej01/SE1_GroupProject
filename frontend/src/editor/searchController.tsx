@@ -1,3 +1,5 @@
+import { diagnosticLines } from "./source";
+import type { Diagnostic } from "../graph/contract";
 import { createRoot } from "react-dom/client";
 import { SearchSidebar } from "./SearchSidebar";
 import type { SearchMatch, SearchSelection } from "./search";
@@ -16,13 +18,14 @@ export function mountSearch(options: {
   const root = createRoot(panel);
   const highlight = mountSearchHighlight(source, options.gutter);
   let selection: SearchSelection = { current: null, hits: [] };
+  let problems = diagnosticLines([]);
   let paused = false;
   let request = 0;
   let initialQuery = "";
 
   function select(current: SearchMatch | null, hits: SearchMatch[]) {
     selection = { current, hits };
-    highlight(current, hits);
+    highlight(current, hits, problems);
     options.onSelect(selection);
   }
   function refresh() {
@@ -49,6 +52,11 @@ export function mountSearch(options: {
   const controller = {
     get isOpen() { return !panel.hidden; },
     get selection() { return selection; },
+    setDiagnostics(issues: readonly Diagnostic[]) {
+      if (!problems.size && !issues.length) return;
+      problems = diagnosticLines(issues);
+      highlight(selection.current, selection.hits, problems);
+    },
     open(query?: string) {
       if (query !== undefined) { initialQuery = query; request++; }
       options.onOpen();
