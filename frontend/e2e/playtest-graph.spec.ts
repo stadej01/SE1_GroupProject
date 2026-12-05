@@ -158,13 +158,36 @@ Guide: Scene ${i}.
       await expect(graph.locator('.react-flow__node[data-id="Scene_0"] .play-current')).toBeVisible();
     });
 
-    test("the transcript scrolls to the new line and respects the motion preference", async ({ page }, info) => {
+    test("Enter advances one line, Space scrolls the transcript, and focused buttons keep their keys", async ({ page }, info) => {
       const lines = Array.from({ length: 18 }, (_, i) => `Guide: Line ${i + 1}. The road crosses a valley and follows the river west.`);
       await openEditor(page, "<!-- start: Road -->\n# Road\n" + lines.join("\n"));
       const panel = page.getByRole("complementary", { name: "Playtest" });
       const transcript = panel.getByRole("log");
+      const spoken = transcript.locator(".pt-say");
+      const next = panel.getByRole("button", { name: "Continue" });
+      const scrollTop = () => transcript.evaluate(el => el.scrollTop);
       await expect(transcript).toHaveCSS("scroll-behavior", motion === "reduce" ? "auto" : "smooth");
-      for (const _ of lines.slice(1)) await panel.getByRole("button", { name: "Continue" }).click();
+      await expect(panel).toBeFocused();
+      await expect(spoken).toHaveCount(1);
+      await page.keyboard.press("Enter");
+      await expect(spoken).toHaveCount(2);
+
+      for (let i = 2; i < lines.length - 2; i++) await next.click();
+      await transcript.press("Home");
+      await expect.poll(scrollTop).toBe(0);
+      await page.keyboard.press("Space");
+      await expect(transcript).toBeFocused();
+      await expect.poll(scrollTop).toBeGreaterThan(0);
+      await expect(spoken).toHaveCount(lines.length - 2);
+      await expect(panel.locator(".pt-continue kbd")).toHaveText(["Enter"]);
+
+      for (const key of ["Space", "Enter"]) {
+        await transcript.press("Tab");
+        await expect(next).toBeFocused();
+        const before = await spoken.count();
+        await page.keyboard.press(key);
+        await expect(spoken).toHaveCount(before + 1);
+      }
       await expect(panel.getByText("Dialogue ended")).toBeVisible();
       await expect.poll(() => transcript.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(2);
       expect(await transcript.evaluate(el => el.scrollTop)).toBeGreaterThan(0);

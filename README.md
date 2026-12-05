@@ -69,7 +69,7 @@ Choose a reply to follow its branch. The graph highlights the current node and t
 - Conditions must evaluate to a boolean. Expressions accept variable names, integers, booleans, and double-quoted strings. Use `+` and `-` for integer arithmetic. A comparison can follow the arithmetic, as in `gold - 50 >= 0`. Use `=`, `==`, or `!=` for values of the same type. Use `<`, `<=`, `>`, or `>=` for integers.
 - A local variable resets to its initial value each time the run enters its node, including on a return visit. If a local and a global share a name, the local wins inside that node. In an expression, use `global.gold` or `local.gold` to choose the scope explicitly.
 - The runner stops before the 41st consecutive automatic jump. Choosing a reply can still take you back to a node you visited.
-- With focus in the Playtest panel, press **Enter** or **Space** to continue, **1** through **9** to choose a numbered reply, **R** to restart, or **Esc** to close. When a button has focus, **Enter** and **Space** activate that button.
+- With focus in the Playtest panel, press **Enter** to continue, **1** through **9** to choose a numbered reply, **R** to restart, or **Esc** to close. When the transcript has focus, **Space** scrolls down. When a button has focus, **Enter** or **Space** activates it.
 
 ## Teams and members
 

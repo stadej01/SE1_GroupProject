@@ -78,11 +78,15 @@ test("editing the source keeps the old run until its replacement starts", async 
   await source.fill(original);
   await page.locator("#playtest-trigger").click();
   await expect(panel.getByRole("log")).toContainText("First.");
-  await source.fill(original.replace("First.", "Revised."));
+  const revised = original.replace("First.", "Revised.");
+  await source.fill(revised);
   await expect(panel.getByText(/still playing the earlier text/)).toBeVisible();
   await source.press("End");
-  for (const key of ["r", "1", "Space"]) await source.press(key);
+  for (const key of ["r", "1", "Space", "Enter"]) await source.press(key);
+  await expect(source).toHaveValue(revised + "r1 \n");
+  await expect(source).toBeFocused();
   await expect(panel.getByRole("log")).toContainText("First.");
+  await expect(panel.getByRole("log")).not.toContainText("Second.");
   await expect(panel.getByRole("log")).not.toContainText("Revised.");
   const draft = await source.inputValue();
   await panel.getByRole("button", {name:"Restart with changes"}).click();
