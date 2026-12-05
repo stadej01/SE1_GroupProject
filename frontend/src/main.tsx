@@ -1,4 +1,8 @@
 import { matchLocation, type SearchSelection } from "./editor/search";
+import { mountPlaytest } from "./editor/playtestController";
+import { mountNewNodeForm } from "./editor/NewNodeForm";
+import type { PlaytestRun } from "./editor/playtest";
+import type { PlaytestGraphMarks } from "./components/DialogueNode";
 import { mountSearch } from "./editor/searchController";
 import "vite/modulepreload-polyfill";
 import { createRoot } from "react-dom/client";
@@ -26,6 +30,7 @@ import { askExportChoice } from "./project/exportDialog";
 import { loadLatest, mountConflictRecovery } from "./project/conflict";
 import "./editor.css";
 import "./editor/search.css";
+import "./editor/playtestWorkspace.css";
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -51,7 +56,7 @@ lineMark.hidden = true;
 source.parentElement!.append(lineMark);
 let markedLines: { first: number; last: number } | null = null;
 const diagnosticPanel = element("diagnostics-panel");
-const diagnosticList = element("diagnostics");
+const diagnosticList = createRoot(element("diagnostics"));
 const getCsrfToken = () => readCsrfToken(document.cookie, app.dataset.csrfCookie!);
 const request = createRequest(getCsrfToken);
 const store = createStore({ openUrl: app.dataset.openUrl, saveUrl: app.dataset.saveUrl!, getCsrfToken, request });
@@ -76,6 +81,8 @@ logoutForm?.addEventListener("submit", () => {
 const root = createRoot(element("graph-root"));
 const searchTrigger = element<HTMLButtonElement>("find-dialogue");
 const searchPanel = element("dialogue-search");
+const playtestPanel = element("playtest-panel");
+const playtestTrigger = element<HTMLButtonElement>("playtest-trigger");
 const search = mountSearch({
   trigger: searchTrigger, panel: searchPanel, source, gutter: lineNumbers,
   pendingMarkdown: () => editingGraph ? pendingMarkdown : null,
@@ -107,6 +114,10 @@ let continuityGeneration = 0;
 let lastContinuitySource: string | null = null;
 let continuityButtonElement: HTMLButtonElement | null = null;
 let continuityStatusElement: HTMLElement | null = null;
+let playRun: PlaytestRun | null = null;
+let playSource = "";
+let playSelection: string | null = null;
+let playPreview: PlaytestGraphMarks["preview"] = null;
 let selectedNode: GraphNode | null = null;
 let selectedNodeIds = new Set<string>();
 let selectedEdgeIds = new Set<string>();
@@ -133,7 +144,7 @@ let projectAccessLost = false;
 type UndoSnapshot = {
   graph: Graph;
   markdown: string | null;
-  sourceText: string; // ADD
+  sourceText: string;
   positions: Map<string, { x: number; y: number }>;
 };
 
@@ -159,7 +170,7 @@ function captureUndoState() {
 
 
 function undoLastAction() {
-  if (!editingGraph || undoStack.length === 0) return;
+  if (playRun || !editingGraph || undoStack.length === 0) return;
 
   // Don't discard unapplied changes in the node editor
   if (warnAboutUnappliedEdits()) return;
@@ -226,33 +237,49 @@ function updateSaveStatus(cleanLabel = "Saved") {
   }
 }
 function graphChanged(message: string) {
+  playtest.refreshSource(pendingMarkdown ?? source.value);
   invalidateContinuity();
+  showDiagnostics([]);
   parseStatus.textContent = pendingMarkdown === null ? "In sync" : "Graph edits pending";
   parseStatus.title = message;
-  graphCount.textContent = `${editingGraph?.nodes.length ?? 0} nodes · ${editingGraph?.edges.length ?? 0} connections`;
   graphRenderVersion++;
   updateSaveStatus();
   refreshSearch();
   renderGraph();
 }
-function renderGraph() {
-  refreshConnectionOptions();
-  if (!editingGraph) return;
-  root.render(<CommentCountContext.Provider value={commentCounts(comments.values())}><EditingNodeContext.Provider value={nodePanel.hidden ? null : selectedNodeId}><DialogueGraph key={graphRenderVersion + (verticalLayout ? 100000 : 0) + (rotateLabels ? 200000 : 0)} graph={editingGraph} savedPositions={positions}
-  selection={search.selection} graphMarkdown={pendingMarkdown ?? source.value} findReferences={search.open} vertical={verticalLayout} rotateLabels={rotateLabels}
+function renderGraph(refreshTools = true) {
+  if (refreshTools) refreshConnectionOptions();
+  const graph = playRun?.script.graph ?? editingGraph;
+  if (!graph) return;
+  const selected = playSelection && graph.nodes.find(node => node.id === playSelection);
+  const selectedFooter = element("playtest-selection");
+  const showSelection = !!(selected && playRun && playSource === source.value);
+  selectedFooter.textContent = showSelection && selected ? `Selected ${selected.id} · Ln ${selected.source_line}–${selected.source_end_line}` : "";
+  selectedFooter.hidden = !showSelection;
+  element("graph-summary").hidden = showSelection;
+  graphCount.textContent = `${graph.nodes.length} nodes · ${graph.edges.length} connections`;
+  const marks = playRun && { run: playRun, selected: playSelection, preview: playPreview };
+  root.render(<CommentCountContext.Provider value={commentCounts(comments.values())}><EditingNodeContext.Provider value={nodePanel.hidden ? null : selectedNodeId}><DialogueGraph key={graphRenderVersion + (verticalLayout ? 100000 : 0) + (rotateLabels ? 200000 : 0)} graph={graph} playtest={marks} savedPositions={positions}
+  selection={search.selection} graphMarkdown={playRun ? playSource : pendingMarkdown ?? source.value} findReferences={search.open} vertical={verticalLayout} rotateLabels={rotateLabels}
   onSelectEdge={selectEdge}
   onSelectionChange={(nodes, edges) => {
     selectedNodeIds = new Set(nodes);
     selectedEdgeIds = new Set(edges);
     refreshDeleteButton();
   }}
-  onPaneClick={dismissNodeEditor}
+  onPaneClick={() => {
+    if (!playRun) { dismissNodeEditor(); return; }
+    playSelection = null;
+    if (playRun.sourceLine) showPlayLine(playRun.sourceLine);
+    renderGraph(false);
+  }}
     onSelectNode={selectNode} onMoveNode={(id, position) => {
+      if (playRun) return;
       positions.set(id, { ...position });
       positionVersion++;
       updateSaveStatus();
     }}
-    onConnectNodes={(from, to, kind, label) => {
+    onConnectNodes={playRun ? undefined : (from, to, kind, label) => {
       if (!editingGraph || from === to && !window.confirm("Connect this node to itself?")) return;
       try {
         createConnection(from, to, kind, label);
@@ -267,7 +294,7 @@ function selectEdge(edge: GraphEdge) {
   search.pause();
   const selector = toolbar.querySelector<HTMLSelectElement>("#connection-delete");
   if (selector) selector.value = edge.id;
-  if (!pendingMarkdown && graphSource === source.value && edge.source_line > 0) markLines(edge.source_line);
+  if (!pendingMarkdown && (playRun ? playSource : graphSource) === source.value && edge.source_line > 0) markLines(edge.source_line);
   else clearLineMark();
 }
 function deleteConnection() {
@@ -356,12 +383,18 @@ function deleteGraphSelection() {
   }
 }
 
-function emptyGraph(message: string) {
-  root.render(<div className="empty-state"><span className="empty-glyph" aria-hidden="true">↳</span><h3>Your story, connected.</h3><p>{message}</p></div>);
+function emptyGraph(message: string, title = "Your story, connected.") {
   graphSource = null;
   selectedNode = null;
   editingGraph = null;
   refreshSearch();
+  if (playRun) {
+    renderGraph();
+    return;
+  }
+  root.render(<div className="empty-state"><span className="empty-glyph" aria-hidden="true">↳</span><h3>{title}</h3><p>{message}</p></div>);
+  element("playtest-selection").hidden = true;
+  element("graph-summary").hidden = false;
   graphCount.textContent = "Not parsed";
   refreshConnectionOptions();
 }
@@ -433,6 +466,17 @@ function clearLineMark() {
 }
 
 function selectNode(node: GraphNode) {
+  if (playRun) {
+    playSelection = node.id;
+    if (source.value === playSource) {
+      selectLines(node.source_line, node.source_end_line);
+      markedLines = { first: node.source_line, last: node.source_end_line };
+      positionLineMark();
+      if (playRun.sourceLine) selection.textContent = `Ln ${playRun.sourceLine} · ${playRun.nodeId}`;
+    }
+    renderGraph(false);
+    return;
+  }
   // A source span belongs only to the exact snapshot that produced this graph.
   if (graphSource !== source.value) return;
   if (warnAboutUnappliedEdits()) return;
@@ -444,37 +488,64 @@ function selectNode(node: GraphNode) {
   showNodeEditor(node);
 }
 
-function showDiagnostics(diagnostics: Diagnostic[], mode: "parse" | "continuity" = "parse") {
-  diagnosticList.replaceChildren();
-  diagnosticPanel.hidden = diagnostics.length === 0;
-  const hasErrors = diagnostics.some(item => item.severity === "error");
-  diagnosticPanel.dataset.severity = hasErrors ? "error" : "warning";
-  element("diagnostics-heading").textContent = mode === "continuity"
-    ? "Continuity issues found"
-    : hasErrors ? "Markdown needs attention" : "Starting node required";
-  element("diagnostics-help").textContent = mode === "continuity"
-    ? "Review these branches and logic paths before runtime."
-    : hasErrors
-      ? `You can still save this ${store.contentLabel}. Fix these issues before generating the graph.`
-      : "Select a starting node before validating or playtesting the dialogue.";
-  for (const diagnostic of diagnostics) {
-    const li = document.createElement("li");
-    const node = mode === "continuity" && diagnostic.node_id ? `${diagnostic.node_id}: ` : "";
-    const text = `${diagnostic.line ? `Line ${diagnostic.line}: ` : ""}${node}${diagnostic.message}`;
-    if (diagnostic.line) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = text;
-      button.addEventListener("click", () => jumpToLine(diagnostic.line!));
-      li.append(button);
-    } else li.textContent = text;
-    diagnosticList.append(li);
+function showPlayLine(line: number) {
+  if (source.value !== playSource || !playRun) return;
+  markedLines = { first: line, last: line };
+  const height = parseFloat(getComputedStyle(source).lineHeight);
+  const top = (line - 1) * height + parseFloat(getComputedStyle(source).paddingTop);
+  if (top < source.scrollTop || top + height > source.scrollTop + source.clientHeight) {
+    source.scrollTop = Math.max(0, top - height * 3);
   }
+  positionLineMark();
+  selection.textContent = `Ln ${line} · ${playRun.nodeId}`;
 }
 
-async function parse(warnAboutStart = true) {
-  if (parseButton.disabled) return;
-  const submittedSource = pendingMarkdown ?? source.value;
+const problemsToggle = element<HTMLButtonElement>("toggle-problems");
+function setProblemsOpen(open: boolean) {
+  diagnosticPanel.hidden = !open;
+  problemsToggle.setAttribute("aria-expanded", String(open));
+}
+problemsToggle.onclick = () => setProblemsOpen(diagnosticPanel.hidden);
+element("hide-problems").onclick = () => { setProblemsOpen(false); problemsToggle.focus(); };
+
+function showDiagnostics(diagnostics: Diagnostic[], mode: "parse" | "continuity" = "parse", snapshot = source.value) {
+  const visibleSource = snapshot === source.value;
+  search.setDiagnostics(visibleSource ? diagnostics : []);
+  problemsToggle.hidden = !diagnostics.length && mode !== "continuity";
+  setProblemsOpen(diagnostics.length > 0);
+  const hasErrors = diagnostics.some(item => item.severity === "error");
+  const noun = hasErrors && mode === "parse" ? "error" : "issue";
+  problemsToggle.textContent = diagnostics.length ? `${diagnostics.length} ${noun}${diagnostics.length === 1 ? "" : "s"}` : "No continuity issues";
+  element("diagnostics-count").textContent = String(diagnostics.length);
+  diagnosticPanel.dataset.severity = hasErrors ? "error" : "warning";
+  element("diagnostics-heading").textContent = mode === "continuity"
+    ? "Continuity"
+    : hasErrors ? "Markdown errors" : "Starting node required";
+  element("diagnostics-help").textContent = mode === "continuity"
+    ? ""
+    : hasErrors
+      ? "You can still save this draft. Fix the errors and click Parse to update the graph."
+      : "Select a starting node before validating or playtesting the dialogue.";
+  diagnosticList.render(diagnostics.map(({ line, node_id, message, severity }, index) => {
+    const content = <>
+      <span className="diagnostic-icon" role="img" aria-label={severity}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+          <path d="m12 3 10 18H2L12 3Zm0 7v5m0 2v1"/>
+        </svg>
+      </span>
+      <span className="diagnostic-line">{line ? `Line ${line}:` : ""}</span>
+      {node_id && <span className="diagnostic-node">{node_id}</span>}
+      <span className="diagnostic-message">{message}</span>
+    </>;
+    const row = { className: "diagnostic-row", "data-severity": severity };
+    return <li key={index}>{line
+      ? <button {...row} type="button" disabled={!visibleSource} title={visibleSource ? undefined : "Parse to locate this issue in the Markdown."}
+          onClick={() => jumpToLine(line)}>{content}</button>
+      : <div {...row}>{content}</div>}</li>;
+  }));
+}
+
+async function syncMarkdown(submittedSource: string, mode: "parse" | "playtest" = "parse") {
   const submittedGeneration = ++generation;
   parseRequest?.abort();
   parseRequest = new AbortController();
@@ -482,19 +553,25 @@ async function parse(warnAboutStart = true) {
   parseStatus.textContent = "Parsing…";
   showDiagnostics([]);
   try {
-    const reply = await request(app.dataset.syncUrl!, "POST", { markdown_source: submittedSource }, parseRequest.signal);
-    if (submittedGeneration !== generation) return;
+    const body = mode === "playtest" ? { markdown_source: submittedSource, include_playtest: true } : { markdown_source: submittedSource };
+    const reply = await request(app.dataset.syncUrl!, "POST", body, parseRequest.signal);
+    if (submittedGeneration !== generation || submittedSource !== (pendingMarkdown ?? source.value)) return;
     if (reply.status === 401 || reply.status === 403) {
       // /sync checks login and CSRF; it does not check project membership.
       const error = new ProjectRequestError(reply.status, reply.status === 403 ? "CSRF Failed" : reply.detail);
-      showErrorNotice(parseStatus, projectErrorNotice(error), app.dataset.loginUrl);
-      return;
+      const notice = projectErrorNotice(error);
+      showErrorNotice(parseStatus, notice, app.dataset.loginUrl);
+      return { diagnostics: [{ severity: "error" as const, message: notice.message }] };
     }
     if (!reply.ok || !reply.graph) {
-      emptyGraph("Fix the Markdown errors, then parse again.");
-      showDiagnostics(reply.diagnostics ?? [{ severity: "error", message: "Parsing failed. Please try again." }]);
+      const diagnostics = reply.diagnostics ?? [{ severity: "error" as const, message: "Parsing failed. Please try again." }];
+      const errors = diagnostics.filter(issue => issue.severity === "error");
+      const pendingTargets = playtest.isOpen && errors.length > 0 && errors.every(issue => issue.target);
+      const title = pendingTargets || !errors.length ? "No graph yet" : `Graph blocked by ${errors.length} Markdown error${errors.length === 1 ? "" : "s"}`;
+      emptyGraph("Fix the Markdown errors, then parse again.", title);
+      showDiagnostics(diagnostics, "parse", submittedSource);
       parseStatus.textContent = "Graph blocked by errors";
-      return;
+      return { diagnostics };
     }
     const graph = reply.graph;
     if (pendingMarkdown !== null) {
@@ -505,24 +582,25 @@ async function parse(warnAboutStart = true) {
     graphSource = submittedSource;
     editingGraph = graph;
     refreshSearch();
-    //undoStack.length = 0; breaking the undo GUI if parse is pressed 
     closeNodeEditor();
-    renderGraph();
-    graphCount.textContent = `${graph.nodes.length} nodes · ${graph.edges.length} connections`;
     parseStatus.textContent = "In sync";
     showDiagnostics(graph.diagnostics);
     updateSaveStatus();
-    if (warnAboutStart && graph.start_nodes.length === 0) {
-      window.alert("Starting nodes have not been allocated. Select one or more starting nodes before validating or playtesting the dialogue.");
-    }
+    return { graph, playtest: reply.playtest };
   } catch (error) {
-    if (submittedGeneration !== generation) return;
+    if (submittedGeneration !== generation || submittedSource !== (pendingMarkdown ?? source.value)) return;
     emptyGraph("The graph could not be generated. Your Markdown is still available.");
-    showDiagnostics([{ severity: "error", message: error instanceof Error ? error.message : "Request failed." }]);
+    const diagnostics = [{ severity: "error" as const, message: error instanceof Error ? error.message : "Request failed." }];
+    showDiagnostics(diagnostics);
     parseStatus.textContent = "Parse failed";
+    return { diagnostics };
   } finally {
     if (submittedGeneration === generation) parseButton.disabled = false;
   }
+}
+
+async function parse() {
+  if (!parseButton.disabled) await syncMarkdown(pendingMarkdown ?? source.value);
 }
 
 async function checkContinuity() {
@@ -558,7 +636,7 @@ async function checkContinuity() {
     }
 
     lastContinuitySource = submittedSource;
-    showDiagnostics(reply.issues, "continuity");
+    showDiagnostics(reply.issues, "continuity", submittedSource);
     status.textContent = reply.continuity_status === "clean"
       ? "Continuity check passed: no issues"
       : `Continuity check found ${reply.issues.length} issue${reply.issues.length === 1 ? "" : "s"}`;
@@ -680,6 +758,7 @@ source.addEventListener("input", () => {
   parseButton.disabled = false;
   pendingMarkdown = null;
   emptyGraph("Markdown changed. Parse again to refresh the graph.");
+  playtest.refreshSource(source.value);
   closeNodeEditor();
   showDiagnostics([]);
   parseStatus.textContent = "Edited — parse again";
@@ -733,7 +812,7 @@ function showAccessLoss() {
 const shortcutsBlocked = () => Boolean(leaveGuard?.open || loadLatestDialog?.open || loadingLatest);
 
 function setEditorEnabled(enabled: boolean) {
-  searchTrigger.disabled = source.disabled = parseButton.disabled = !enabled;
+  playtestTrigger.disabled = searchTrigger.disabled = source.disabled = parseButton.disabled = !enabled;
   saveButton.disabled = !enabled || projectAccessLost;
   if (exportButton) exportButton.disabled = !enabled || projectAccessLost;
   toolbar.inert = !enabled;
@@ -741,6 +820,7 @@ function setEditorEnabled(enabled: boolean) {
 
 // Both opening a project and loading its latest version replace the whole working copy.
 function restoreSnapshot(snapshot: ProjectSnapshot) {
+  if (playtest.isOpen) playtest.close();
   source.value = snapshot.markdown_source;
   savedSource = source.value;
   pendingMarkdown = null;
@@ -788,7 +868,7 @@ async function loadLatestVersion(): Promise<boolean> {
     },
   });
   if (!snapshot) return false;
-  if (snapshot.markdown_source.trim()) await parse(false);
+  if (snapshot.markdown_source.trim()) await parse();
   updateSaveStatus(`Loaded the latest version (revision ${snapshot.revision})`);
   return true;
 }
@@ -822,7 +902,7 @@ document.addEventListener("keydown", (event) => {
        active.closest("[contenteditable]") !== null);
 
     if (
-      !isTyping &&
+      !playRun && !isTyping &&
       !shortcutsBlocked() &&
       (selectedNodeIds.size > 0 || selectedEdgeIds.size > 0)
     ) {
@@ -837,7 +917,6 @@ document.addEventListener("keydown", (event) => {
   if (!(event.ctrlKey || event.metaKey)) return;
 
 
-  // Cmd/Ctrl + Z: Undo the most recent GUI deletion
   if (
     event.key.toLowerCase() === "z" &&
     !event.shiftKey &&
@@ -875,10 +954,9 @@ document.addEventListener("keydown", (event) => {
 window.addEventListener("beforeunload", (event) => {
   if (hasWorkToKeep() && !leaveGuard?.confirmed || hasUnsentComment() && !discardingComments) { event.preventDefault(); event.returnValue = ""; }
 });
-mountPanelDivider(element("workspace"), element("panel-divider"), searchPanel);
+mountPanelDivider(element("workspace"), element("panel-divider"), searchPanel, playtestPanel);
 updateLines();
 
-// GUI edits remain in a pending buffer until Parse (or Save Draft) is pressed.
 const nodePanel = document.createElement("section");
 nodePanel.className = "node-edit-panel";
 nodePanel.hidden = true;
@@ -959,12 +1037,12 @@ editForm.addEventListener("submit", event => {
     const current = pendingMarkdown ?? source.value;
     const located = locateNode(current, selectedNode.id);
     pendingMarkdown = patchNodeSource(current, { ...selectedNode, ...located }, fields, (editForm.elements.namedItem("dialogue") as HTMLTextAreaElement).value);
-    const dialogue = (editForm.elements.namedItem("dialogue") as HTMLTextAreaElement).value.split("\n");
+    const updated = locateNode(pendingMarkdown, selectedNode.id);
+    const firstLine = updated.dialogue_lines?.[0];
     const metadata = Object.fromEntries(Object.entries(fields).filter(([k]) => k !== "node_id" && k !== "speaker"));
     editingGraph = { ...editingGraph, nodes: editingGraph.nodes.map(n => n.id !== selectedNode!.id ? n : {
       ...n, metadata, category: metadata.category ?? n.category, color: metadata.color ?? n.color,
-      preview: `${fields.speaker}: ${dialogue[0]}`,
-      dialogue_lines: dialogue.map((text, i) => ({ speaker: fields.speaker, text, source_line: n.source_line + i }))
+      ...updated, preview: firstLine ? `${firstLine.speaker}: ${firstLine.text}` : n.preview
     }) };
     selectedNode = editingGraph.nodes.find(n => n.id === selectedNodeId)!;
     graphChanged("Node edited");
@@ -1148,11 +1226,11 @@ refreshCommentsButton.addEventListener("click", () => void refreshComments());
 // Graph editing toolbar. All operations use the same pending Markdown buffer.
 const toolbar = document.createElement("div");
 toolbar.className = "graph-edit-toolbar";
-toolbar.innerHTML = `<button type="button" id="new-graph-node">+ New node</button><button type="button" id="check-continuity-button">Check continuity</button><span id="continuity-status" role="status" aria-live="polite"></span><details class="toolbar-menu starting-node-picker"><summary id="starting-node-summary">Starting nodes (none)</summary><fieldset id="starting-node-list" class="toolbar-panel"><legend>Select conversation entry nodes</legend></fieldset></details><details class="toolbar-menu"><summary id="connections-summary">Connections (0)</summary><div class="toolbar-panel connections-panel"><label>From <input id="connection-from" list="graph-node-options" aria-label="Connection source node" placeholder="Filter node IDs" autocomplete="off"></label><label>To <input id="connection-to" list="graph-node-options" aria-label="Connection target node" placeholder="Filter node IDs" autocomplete="off"></label><datalist id="graph-node-options"></datalist><label class="panel-row">Type <select id="connection-kind"><option value="choice">Player choice</option><option value="jump">Automatic jump</option></select></label><button type="button" id="add-graph-connection" class="panel-row">+ Connect nodes</button><hr class="panel-row"><label class="panel-row">Connections <select id="connection-delete" aria-label="Select connection to delete"></select></label><button type="button" id="delete-graph-connection" class="panel-row">Delete connection</button></div></details><details class="toolbar-menu"><summary id="view-summary">View</summary><div class="toolbar-panel view-panel"><label>Layout <select id="graph-layout"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select></label><label class="checkbox-row"><input type="checkbox" id="rotate-edge-labels"> Rotate connector text 90°</label></div></details>`;
+toolbar.innerHTML = `<details class="toolbar-menu new-node-menu"><summary id="new-graph-node">+ New node</summary><div class="toolbar-panel"></div></details><details class="toolbar-menu starting-node-picker"><summary id="starting-node-summary" data-short="Start" title="Starting nodes">Starting nodes (none)</summary><fieldset id="starting-node-list" class="toolbar-panel"><legend>Select conversation entry nodes</legend></fieldset></details><details class="toolbar-menu"><summary id="connections-summary" data-short="Links" title="Connections">Connections (0)</summary><div class="toolbar-panel connections-panel"><label>From <input id="connection-from" list="graph-node-options" aria-label="Connection source node" placeholder="Filter node IDs" autocomplete="off"></label><label>To <input id="connection-to" list="graph-node-options" aria-label="Connection target node" placeholder="Filter node IDs" autocomplete="off"></label><datalist id="graph-node-options"></datalist><label class="panel-row">Type <select id="connection-kind"><option value="choice">Player choice</option><option value="jump">Automatic jump</option></select></label><button type="button" id="add-graph-connection" class="panel-row">+ Connect nodes</button><hr class="panel-row"><label class="panel-row">Connections <select id="connection-delete" aria-label="Select connection to delete"></select></label><button type="button" id="delete-graph-connection" class="panel-row">Delete connection</button></div></details><button type="button" id="check-continuity-button" data-short="Check" title="Check continuity">Check continuity</button><details class="toolbar-menu view-menu"><summary id="view-summary">View</summary><div class="toolbar-panel view-panel"><label>Layout <select id="graph-layout"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select></label><label class="checkbox-row"><input type="checkbox" id="rotate-edge-labels"> Rotate connector text 90°</label></div></details>`;
 toolbar.insertAdjacentHTML(
   "beforeend",
   `<button type="button" id="delete-graph-selection" title="Delete selected (Delete / Backspace)" disabled>
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 7h14M10 4h4M8 7l.8 12h6.4L16 7"/></svg><span class="visually-hidden">Delete selected</span></button>`
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg><span class="visually-hidden">Delete selected</span></button>`
 );
 
 function refreshDeleteButton() {
@@ -1162,7 +1240,7 @@ function refreshDeleteButton() {
 
   if (!button) return;
 
-  const count = search.selection.current ? 0 : selectedNodeIds.size + selectedEdgeIds.size;
+  const count = playRun || search.selection.current ? 0 : selectedNodeIds.size + selectedEdgeIds.size;
 
   button.disabled = count === 0;
   button.querySelector("span")!.textContent = count
@@ -1170,7 +1248,7 @@ function refreshDeleteButton() {
     : "Delete selected";
 }
 
-toolbar.querySelector(".starting-node-picker")!.insertAdjacentHTML("afterend", `<details class="toolbar-menu end-node-picker"><summary id="end-node-summary">End nodes (none)</summary><fieldset id="end-node-list" class="toolbar-panel"><legend>Select valid dialogue endings</legend></fieldset></details>`);
+toolbar.querySelector(".starting-node-picker")!.insertAdjacentHTML("afterend", `<details class="toolbar-menu end-node-picker"><summary id="end-node-summary" data-short="End" title="End nodes">End nodes (none)</summary><fieldset id="end-node-list" class="toolbar-panel"><legend>Select valid dialogue endings</legend></fieldset></details>`);
 function refreshConnectionOptions() {
   const from = toolbar.querySelector<HTMLInputElement>("#connection-from")!;
   const to = toolbar.querySelector<HTMLInputElement>("#connection-to")!;
@@ -1190,7 +1268,8 @@ function refreshConnectionOptions() {
     label.append(checkbox, document.createTextNode(id));
     return label;
   }));
-  toolbar.querySelector<HTMLElement>("#starting-node-summary")!.textContent =
+  toolbar.querySelector<HTMLElement>("#starting-node-summary")!.dataset.count = String(startNodes.size);
+  toolbar.querySelector<HTMLElement>("#starting-node-summary .toolbar-caption")!.textContent =
     `Starting nodes (${startNodes.size || "none"})`;
   const endList = toolbar.querySelector<HTMLFieldSetElement>("#end-node-list")!;
   const endNodes = new Set(editingGraph?.end_nodes ?? []);
@@ -1203,7 +1282,8 @@ function refreshConnectionOptions() {
     label.append(checkbox, document.createTextNode(id));
     return label;
   }));
-  toolbar.querySelector<HTMLElement>("#end-node-summary")!.textContent =
+  toolbar.querySelector<HTMLElement>("#end-node-summary")!.dataset.count = String(endNodes.size);
+  toolbar.querySelector<HTMLElement>("#end-node-summary .toolbar-caption")!.textContent =
     `End nodes (${endNodes.size || "none"})`;
   if (!ids.includes(from.value)) from.value = ids[0] ?? "";
   if (!ids.includes(to.value)) to.value = ids.find(id => id !== from.value) ?? ids[0] ?? "";
@@ -1216,8 +1296,10 @@ function refreshConnectionOptions() {
     return option;
   }));
   if ((editingGraph?.edges ?? []).some(edge => edge.id === old)) del.value = old;
-  toolbar.querySelector<HTMLElement>("#connections-summary")!.textContent =
+  toolbar.querySelector<HTMLElement>("#connections-summary")!.dataset.count = String(editingGraph?.edges.length ?? 0);
+  toolbar.querySelector<HTMLElement>("#connections-summary .toolbar-caption")!.textContent =
     `Connections (${editingGraph?.edges.length ?? 0})`;
+  layoutToolbar();
 }
 function createConnection(from: string, to: string, kind: "choice" | "jump", label: string) {
   if (!editingGraph) throw new Error("Parse Markdown before connecting nodes.");
@@ -1234,9 +1316,23 @@ function createConnection(from: string, to: string, kind: "choice" | "jump", lab
 element("graph-panel-header").append(toolbar);
 const graphHeader = element("graph-panel-header");
 new ResizeObserver(() => app.style.setProperty("--graph-header-height", `${graphHeader.offsetHeight}px`)).observe(graphHeader);
-mountToolbarMenus(toolbar);
+const layoutToolbar = mountToolbarMenus(toolbar);
+const editMenus = toolbar.querySelectorAll<HTMLDetailsElement>("details.toolbar-menu:not(.view-menu)");
+const graphLayout = element<HTMLSelectElement>("graph-layout");
+function setGraphReadOnly(readOnly: boolean) {
+  graphLayout.disabled = readOnly;
+  for (const menu of editMenus) {
+    if (readOnly) menu.open = false;
+    menu.querySelector<HTMLElement>(".toolbar-panel")!.inert = readOnly;
+    menu.querySelector("summary")!.ariaDisabled = readOnly ? "true" : null;
+  }
+}
+// Native summaries have no disabled attribute. Keyboard activation also sends a click.
+toolbar.addEventListener("click", event => {
+  if (event.target instanceof Element && event.target.closest('summary[aria-disabled="true"]')) event.preventDefault();
+});
 continuityButtonElement = toolbar.querySelector<HTMLButtonElement>("#check-continuity-button")!;
-continuityStatusElement = toolbar.querySelector<HTMLElement>("#continuity-status")!;
+continuityStatusElement = element("continuity-status");
 continuityButtonElement.addEventListener("click", () => { void checkContinuity(); });
 toolbar.querySelector<HTMLButtonElement>("#add-graph-connection")!.addEventListener("click", () => {
   const from = toolbar.querySelector<HTMLInputElement>("#connection-from")!.value;
@@ -1274,21 +1370,20 @@ toolbar.querySelector<HTMLFieldSetElement>("#end-node-list")!.addEventListener("
     refreshConnectionOptions();
   }
 });
-toolbar.querySelector<HTMLButtonElement>("#new-graph-node")!.addEventListener("click", () => {
-  if (!editingGraph || graphSource !== source.value) { window.alert("Parse valid Markdown before adding a node."); return; }
-  const id = window.prompt("New node ID (letters, numbers, underscores):", "New_Dialogue_Node");
-  if (id === null) return;
-  const nodeId = id.trim();
-  if (!/^\w+$/.test(nodeId) || editingGraph.nodes.some(n => n.id === nodeId)) { window.alert("Enter a unique node ID using letters, numbers, or underscores."); return; }
-  const speaker = window.prompt("Speaker:", "Narrator");
-  if (speaker === null || !/^\w[\w ]*$/.test(speaker.trim())) { window.alert("A valid speaker is required."); return; }
-  const dialogue = window.prompt("Dialogue:", "New dialogue line");
-  if (dialogue === null || !dialogue.trim() || dialogue.includes("\n")) { window.alert("Enter a nonempty, single-line dialogue."); return; }
-  pendingMarkdown = appendNode(pendingMarkdown ?? source.value, nodeId, speaker.trim(), dialogue.trim());
-  editingGraph = { ...editingGraph, nodes: [...editingGraph.nodes, { id: nodeId, category: null, color: null, preview: `${speaker}: ${dialogue}`, metadata: { speaker: speaker.trim() }, dialogue_lines: [{ speaker: speaker.trim(), text: dialogue.trim(), source_line: 0 }], source_line: 0, source_end_line: 0 }] };
-  graphChanged("Node added");
+mountNewNodeForm(toolbar.querySelector<HTMLDetailsElement>(".new-node-menu")!, {
+  canAdd: () => Boolean(editingGraph && graphSource === source.value),
+  exists: id => Boolean(editingGraph?.nodes.some(node => node.id === id)),
+  add({ id, speaker, dialogue }) {
+    if (!editingGraph) return;
+    pendingMarkdown = appendNode(pendingMarkdown ?? source.value, id, speaker, dialogue);
+    editingGraph = { ...editingGraph, nodes: [...editingGraph.nodes, {
+      id, category: null, color: null, preview: `${speaker}: ${dialogue}`, metadata: { speaker },
+      dialogue_lines: [{ speaker, text: dialogue, source_line: 0 }], source_line: 0, source_end_line: 0,
+    }] };
+    graphChanged("Node added");
+  },
 });
-toolbar.querySelector<HTMLSelectElement>("#graph-layout")!.addEventListener("change", event => {
+graphLayout.addEventListener("change", event => {
   verticalLayout = (event.target as HTMLSelectElement).value === "vertical";
   positions.clear();
   positionVersion++;
@@ -1300,6 +1395,45 @@ toolbar.querySelector<HTMLInputElement>("#rotate-edge-labels")!.addEventListener
   renderGraph();
 });
 
+const playtest = mountPlaytest({
+  panel: playtestPanel, trigger: playtestTrigger, getSource: () => pendingMarkdown ?? source.value,
+  async prepare(markdown: string) {
+    if (hasUnappliedNodeEdits()) return { diagnostics: [{ severity: "error", message: "Apply or cancel your node edits before starting the playtest." }] };
+    if (search.isOpen) search.close();
+    const result = await syncMarkdown(markdown, "playtest");
+    if (result?.graph && result.playtest) {
+      playSource = markdown;
+      return { graph: result.graph, playtest: result.playtest };
+    }
+    return { diagnostics: result?.diagnostics ?? [{ severity: "error", message: "Could not load this version of the dialogue. Check again." }] };
+  },
+  onPreview(choice) {
+    playPreview = choice;
+    renderGraph(false);
+  },
+  onRun(run) {
+    const wasRunning = playRun !== null;
+    playRun = run;
+    if (wasRunning !== (run !== null)) setGraphReadOnly(run !== null);
+    playPreview = null;
+    playSelection = null;
+    clearLineMark();
+    selectedNodeIds.clear();
+    selectedEdgeIds.clear();
+    refreshDeleteButton();
+    if (!run) updatePosition();
+    if (wasRunning && !run) graphRenderVersion++;
+    if (run || editingGraph) renderGraph(false);
+    else if (wasRunning) emptyGraph("Markdown changed. Parse again to refresh the graph.");
+  },
+  onSourceLine: showPlayLine, onDiagnosticLine: jumpToLine,
+  onStartingNodes() {
+    const menu = toolbar.querySelector<HTMLDetailsElement>(".starting-node-picker")!;
+    menu.open = true;
+    (menu.querySelector<HTMLInputElement>("input") ?? element("starting-node-summary")).focus();
+  },
+});
+
 emptyGraph("Parse the Markdown to see dialogue nodes, choices, and jumps.");
 void initializeEditor(store, {
   setEnabled: setEditorEnabled,
@@ -1308,5 +1442,5 @@ void initializeEditor(store, {
     if (error) showErrorNotice(saveStatus, { message, signIn }, app.dataset.loginUrl);
     else { saveStatus.textContent = message; saveStatus.dataset.error = "false"; }
   },
-  parse: () => parse(false),
+  parse: () => parse(),
 });

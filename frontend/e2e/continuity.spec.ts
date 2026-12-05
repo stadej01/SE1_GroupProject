@@ -33,7 +33,8 @@ test("continuity check reports an unlinked choice with its source node", async (
   await page.getByRole("button", { name: "Check continuity" }).click();
 
   await expect(page.locator("#continuity-status")).toHaveText("Continuity check found 1 issue");
-  await expect(page.locator("#diagnostics")).toContainText("A: Target node Missing does not exist");
+  await expect(page.locator("#diagnostics .diagnostic-node")).toHaveText("A");
+  await expect(page.locator("#diagnostics .diagnostic-message")).toContainText("Target node Missing does not exist");
   await expect(page.locator("#diagnostics button")).toBeVisible();
 });
 
@@ -62,7 +63,8 @@ test("selecting an end node clears the warning and persists after reload", async
   await page.getByRole("button", { name: "Parse Markdown" }).click();
   await page.getByRole("button", { name: "Check continuity" }).click();
   await expect(page.locator("#continuity-status")).toHaveText("Continuity check found 1 issue");
-  await expect(page.locator("#diagnostics")).toContainText("B: Node B has no outgoing choices or jumps");
+  await expect(page.locator("#diagnostics .diagnostic-node")).toHaveText("B");
+  await expect(page.locator("#diagnostics .diagnostic-message")).toContainText("Node B has no outgoing choices or jumps");
 
   await page.locator("#end-node-summary").click();
   await page.locator("#end-node-list").getByLabel("B", { exact: true }).check();
