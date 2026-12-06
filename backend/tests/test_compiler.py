@@ -422,5 +422,105 @@ class US24LineHashes(unittest.TestCase):
         self.assertRegex(untagged["line_id"], r"^ln_[0-9a-f]{12}$")
 
 
+US32_SCRIPT = """<!-- start: Node_Shop -->
+<!-- end: Node_Buy -->
+<!-- end: Node_Annoyed -->
+# Node_Shop
+Merchant: Welcome back.
+[if talk_count > 5] jump: Node_Annoyed
+Merchant: This dagger is 50 gold.
+* "I'll buy it." -> Node_Buy
+* [if gold < 50] "Too expensive." -> Node_Annoyed
+
+# Node_Buy
+Merchant: Pleasure doing business.
+
+# Node_Annoyed
+Merchant: You again?
+"""
+
+
+class US32ChoicesAndAutoJumps(unittest.TestCase):
+    """US-32 AC1: choices go to the choices array and jump commands to auto_jump."""
+
+    def setUp(self):
+        self.export, self.warnings = compile_markdown(US32_SCRIPT)
+        self.shop = self.export["nodes"][0]
+
+    def test_choice_text_and_target_go_into_choices(self):
+        self.assertEqual(
+            [(c["text"], c["target"], c["condition"]) for c in self.shop["choices"]],
+            [("I'll buy it.", "Node_Buy", None),
+             ("Too expensive.", "Node_Annoyed", "gold < 50")],
+        )
+
+    def test_jump_command_goes_into_auto_jump(self):
+        self.assertEqual(
+            self.shop["auto_jump"],
+            [{"target": "Node_Annoyed", "condition": "talk_count > 5", "sequence_index": 1}],
+        )
+
+    def test_auto_jump_points_at_the_jump_in_written_order(self):
+        kinds = [item["type"] for item in self.shop["sequence"]]
+        self.assertEqual(kinds, ["dialogue", "jump", "dialogue"])
+        index = self.shop["auto_jump"][0]["sequence_index"]
+        self.assertEqual(self.shop["sequence"][index]["target"], "Node_Annoyed")
+
+    def test_every_node_has_an_auto_jump_list(self):
+        for node in self.export["nodes"]:
+            self.assertIsInstance(node["auto_jump"], list)
+        self.assertEqual(self.export["nodes"][1]["auto_jump"], [])
+
+    def test_unconditional_jump_has_null_condition(self):
+        export, _ = compile_markdown(
+            "<!-- start: Node_A -->\n# Node_A\nNarrator: Hi.\n<<jump: Node_B>>\n"
+            "# Node_B\nNarrator: Bye.\n"
+        )
+        self.assertEqual(
+            export["nodes"][0]["auto_jump"],
+            [{"target": "Node_B", "condition": None, "sequence_index": 1}],
+        )
+
+    def test_bare_and_angled_jump_forms_compile_the_same(self):
+        tail = "# Node_B\nNarrator: Bye.\n"
+        bare, _ = compile_markdown("# Node_A\n[if x > 1] jump: Node_B\n" + tail)
+        angled, _ = compile_markdown("# Node_A\n[if x > 1] <<jump: Node_B>>\n" + tail)
+        self.assertEqual(bare["nodes"], angled["nodes"])
+
+
+class US32MissingTargets(unittest.TestCase):
+    """US-32 AC2: a choice or jump to a missing node logs an error and stops the export."""
+
+    def assert_blocked(self, markdown, field, *phrases):
+        ast, diagnostics = compile_errors(markdown)
+        errors = [item for item in diagnostics if item.get("field") == field]
+        self.assertEqual(len(errors), 1, diagnostics)
+        for phrase in ("does not exist", "missing", *phrases):
+            self.assertIn(phrase, errors[0]["message"])
+        log = error_log(diagnostics, ast["snapshot_id"])
+        self.assertFalse(log["ok"])
+        self.assertTrue(any(field in entry["message"] for entry in log["diagnostics"]))
+
+    def test_choice_to_missing_node(self):
+        self.assert_blocked(
+            US32_SCRIPT.replace("-> Node_Buy", "-> Node_Gone"),
+            "nodes[0].choices[0].target", "Node_Gone", "choice \"I'll buy it.\"",
+        )
+
+    def test_conditional_jump_to_missing_node(self):
+        self.assert_blocked(
+            US32_SCRIPT.replace("jump: Node_Annoyed", "jump: Node_Gone"),
+            "nodes[0].sequence[1].target", "Node_Gone", "conditional jump [if talk_count > 5]",
+        )
+
+    def test_deleting_a_node_that_is_still_targeted_blocks_the_export(self):
+        without_annoyed = US32_SCRIPT.split("# Node_Annoyed")[0].replace(
+            "<!-- end: Node_Annoyed -->\n", "")
+        ast, diagnostics = compile_errors(without_annoyed)
+        missing = sorted(item["field"] for item in diagnostics
+                         if "Node_Annoyed" in item["message"])
+        self.assertEqual(missing, ["nodes[0].choices[1].target", "nodes[0].sequence[1].target"])
+
+
 if __name__ == "__main__":
     unittest.main()

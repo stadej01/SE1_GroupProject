@@ -35,7 +35,11 @@ const PAD_X = 14;
 const PAD_Y = 6;
 export const BESIDE_GAP = 6;
 
-export function labelSize(text: string, rotated = false, maxWidth = LABEL_MAX_WIDTH): { width: number; height: number } {
+/** Height of the rule under a label's `[if …]` line, with its padding and margin. */
+const CONDITION_RULE = 5;
+const CONDITION_PREFIX = /^\s*(\[if\s[^\]]*\])\s*/;
+
+function wrapText(text: string, maxWidth: number): { width: number; lines: number } {
   const words = text.trim().split(/\s+/);
   const longestWord = words.reduce((length, word) => Math.max(length, word.length), 0);
   const width = Math.max(longestWord * CHAR_WIDTH + PAD_X, Math.min(maxWidth, text.length * CHAR_WIDTH + PAD_X));
@@ -48,7 +52,17 @@ export function labelSize(text: string, rotated = false, maxWidth = LABEL_MAX_WI
     }
     used += (used ? CHAR_WIDTH : 0) + wordWidth;
   }
-  const height = lines * LINE_HEIGHT + PAD_Y;
+  return { width, lines };
+}
+
+export function labelSize(text: string, rotated = false, maxWidth = LABEL_MAX_WIDTH): { width: number; height: number } {
+  // An `[if …]` prefix is drawn on its own line(s) above a rule, then the rest.
+  const prefix = CONDITION_PREFIX.exec(text);
+  const parts = prefix ? [prefix[1], text.slice(prefix[0].length)].filter(part => part.trim()) : [text];
+  const wrapped = parts.map(part => wrapText(part, maxWidth));
+  const width = Math.max(...wrapped.map(part => part.width));
+  const lines = wrapped.reduce((total, part) => total + part.lines, 0);
+  const height = lines * LINE_HEIGHT + PAD_Y + (wrapped.length > 1 ? CONDITION_RULE : 0);
   return rotated ? { width: height, height: width } : { width, height };
 }
 

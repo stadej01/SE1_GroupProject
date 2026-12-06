@@ -2,6 +2,7 @@ import { useContext } from "react";
 import { BaseEdge, EdgeLabelRenderer, useNodes, type EdgeProps, type Edge } from "@xyflow/react";
 import { BESIDE_GAP, alongRun, labelMaxWidth } from "../graph/labels";
 import { EdgeLabelContext } from "./edgeLabels";
+import { EdgeLabelText } from "./EdgeLabelText";
 import { TraversalTrail } from "./TraversalTrail";
 import { NODE_H, NODE_W, loopClearance, loopPath, verticalLoopPath } from "../graph/toFlow";
 
@@ -43,7 +44,7 @@ export function LoopEdge(props: EdgeProps<Edge<LoopData, "loop">>) {
             className={`dlg-edge-label nodrag nopan ${data?.labelClass ?? ""}`}
             style={{ maxWidth: labelMaxWidth(Boolean(data?.vertical), Boolean(data?.rotateLabels)), transform }}
           >
-            {label}
+            <EdgeLabelText label={label} condition={data?.condition} />
           </div>
         </EdgeLabelRenderer>
       )}
