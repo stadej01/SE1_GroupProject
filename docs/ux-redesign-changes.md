@@ -101,11 +101,13 @@ These files needed manual merging. Where both branches had solved the same probl
   - Wording follows the redesign: "Dialogue (required)", "Enter your email.", and the new conflict message.
   - Error messages for loading and signing out are checked in the editor's notice bar, where they now appear.
 
+- **Node comments restyled.** The comments block under the node details had no side padding, a label beside its text box, plain browser buttons and doubled divider lines. It now uses the same inset, fields and buttons as the node form, shows comments as cards, and scrolls on its own so it doesn't squash the form.
+
 ## Known gaps
 
 These come from the redesign's own README and are still open:
 
-- The comments block and the Find button still use the old styles.
+- The Find button still uses the old styles.
 - Three browser confirm boxes remain: deleting a graph selection, discarding an unsent comment, and deleting a comment.
 - `validateNewNode` in `editor/newNode.ts` is tested but no longer used, because the editor kept `development`'s New node form.
 

@@ -1232,7 +1232,7 @@ commentSection.id = "node-comments";
 commentSection.className = "node-comments";
 commentSection.setAttribute("aria-labelledby", "node-comments-heading");
 commentSection.hidden = !commentsUrl;
-commentSection.innerHTML = `<header class="node-comments-header"><h4 id="node-comments-heading">Comments</h4><button type="button" id="refresh-comments">Refresh comments</button></header><ul id="node-comment-list" class="node-comment-list"></ul><p id="node-comments-empty" class="node-comments-empty">No comments on this node yet.</p><label>Add a comment<textarea id="new-comment" rows="3" maxlength="${COMMENT_MAX_LENGTH}"></textarea></label><div class="node-edit-actions"><button type="button" id="add-comment">Add comment</button></div><p id="node-comment-error" aria-live="assertive"></p>`;
+commentSection.innerHTML = `<header class="node-comments-header"><h4 id="node-comments-heading">Comments</h4><button type="button" id="refresh-comments" class="btn btn-ghost btn-sm">Refresh comments</button></header><ul id="node-comment-list" class="node-comment-list"></ul><p id="node-comments-empty" class="node-comments-empty">No comments on this node yet.</p><div class="field"><label for="new-comment">Add a comment</label><textarea id="new-comment" class="input" rows="3" maxlength="${COMMENT_MAX_LENGTH}"></textarea></div><div class="node-comment-form-actions"><button type="button" id="add-comment" class="btn btn-sm">Add comment</button></div><p id="node-comment-error" aria-live="assertive"></p>`;
 nodePanel.append(commentSection);
 const commentList = commentSection.querySelector<HTMLUListElement>("#node-comment-list")!;
 const commentsEmpty = commentSection.querySelector<HTMLElement>("#node-comments-empty")!;
@@ -1273,6 +1273,7 @@ function commentItem(comment: NodeComment) {
   const draft = commentDrafts.edited.get(comment.comment_id);
   if (own && draft !== undefined) {
     const input = document.createElement("textarea");
+    input.className = "input";
     input.rows = 3;
     input.maxLength = COMMENT_MAX_LENGTH;
     input.value = draft;
@@ -1311,6 +1312,7 @@ function commentItem(comment: NodeComment) {
 function commentButton(label: string, onClick: (button: HTMLButtonElement) => void) {
   const button = document.createElement("button");
   button.type = "button";
+  button.className = "btn btn-ghost btn-sm";
   button.textContent = label;
   button.addEventListener("click", () => onClick(button));
   return button;
