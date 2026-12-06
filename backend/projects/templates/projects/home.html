@@ -1,64 +1,111 @@
-{% extends "accounts/base.html" %}
-{% block title %}Your projects · Dialogue editor{% endblock %}
-{% block content %}
-<h1>Your projects</h1>
-<div class="home-grid">
-  {% if teams %}
-  <div class="panel">
-    {% for team in teams %}
-    <section class="team" id="team-{{ team.pk }}" aria-labelledby="team-{{ team.pk }}-name" tabindex="-1">
-      <header class="team-header">
-        <div><h2 id="team-{{ team.pk }}-name">{{ team.name }}</h2>
-          <span class="member-count">{{ team.member_count }} member{{ team.member_count|pluralize }}</span></div>
-        <a class="team-link" href="{% url 'teams:detail' team.pk %}" aria-label="Manage members of {{ team.name }}">Manage members</a>
-      </header>
-      <ul class="projects">
-        {% for project in team.projects.all %}
-        <li><a href="{% url 'pages:project' project.pk %}">{{ project.name }}</a></li>
-        {% empty %}
-        <li class="muted">No projects yet. Create one to start writing.</li>
-        {% endfor %}
-      </ul>
-    </section>
-    {% endfor %}
+{% extends "projects/workspace.html" %}{% load ui %}
+{% block title %}{% if mode == "team" %}{{ team.name }}{% elif mode == "recent" %}Recent projects{% elif mode == "search" %}Search{% else %}Your projects{% endif %} · Dialogue Scripting Tool{% endblock %}
+{% block main %}
+{% if mode == "team" %}
+<div class="page-head">
+  <div class="page-title">
+    <span class="team-avatar team-avatar-lg" style="background: {{ team.pk|team_color }}" aria-hidden="true">{{ team.name|initials }}</span>
+    <h1 class="truncate" title="{{ team.name }}">{{ team.name }}</h1>
   </div>
-  {% else %}
-  <div class="panel">
-    <p>You are not on a team yet. Create a team to start writing, or ask a teammate to add your email to theirs.</p>
+  {% if cards %}<div class="page-actions"><button id="new-project-button" class="btn btn-primary" type="button" data-dialog-open="new-project-dialog">New project</button></div>{% endif %}
+</div>
+<div class="tabs-row">
+  {% include "projects/_team_tabs.html" with section="projects" project_count=cards|length %}
+  {% if cards %}
+  <div class="sort-control">
+    <button id="sort-button" class="btn btn-ghost sort-button" type="button" data-menu aria-controls="sort-menu"><span class="sort-label">Sort:</span> <span id="sort-current">Last saved</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 L6 8 L9.5 4.5" stroke="#46566A" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></button>
+    <div id="sort-menu" class="menu sort-menu" role="menu" aria-label="Sort projects" hidden>
+      <button class="menu-item" type="button" role="menuitemradio" aria-checked="true" data-sort="saved">Last saved</button>
+      <button class="menu-item" type="button" role="menuitemradio" aria-checked="false" data-sort="name">Name</button>
+    </div>
   </div>
   {% endif %}
-  <div class="side-panels">
-    {% if teams %}
-    <section class="panel" aria-labelledby="new-project-heading">
-      <h2 id="new-project-heading">New project</h2>
-      <form method="post" action="{% url 'pages:create' %}">
-        {% csrf_token %}
-        {{ form.as_p }}
-        <button class="primary" type="submit">Create project</button>
-      </form>
-    </section>
-    {% endif %}
-    <section class="panel" aria-labelledby="new-team-heading">
-      <h2 id="new-team-heading">New team</h2>
-      <form method="post" action="{% url 'teams:create' %}" novalidate>
-        {% csrf_token %}
-        {{ team_form.non_field_errors }}
-        {% include "teams/form_field.html" with field=team_form.name only %}
-        <button{% if not teams %} class="primary"{% endif %} type="submit">Create team</button>
-      </form>
-    </section>
-  </div>
 </div>
-{% if teams and not form.is_bound %}
-<script>
-  // Team links and the create-team redirect both identify the workspace in the fragment.
-  function selectLinkedTeam() {
-    const select = document.getElementById("{{ form.team.id_for_label }}");
-    const linked = Array.from(select.options).find(option => location.hash === "#team-" + option.value);
-    if (linked) select.value = linked.value;
-  }
-  selectLinkedTeam();
-  window.addEventListener("hashchange", selectLinkedTeam);
-</script>
+{% elif mode == "recent" %}
+<div class="page-head"><div class="page-title"><h1>Recent projects</h1></div></div>
+{% elif mode == "search" %}
+<div class="page-head"><div class="page-title"><h1 class="truncate" title="{{ query }}">{% if query %}Projects matching “{{ query }}”{% else %}Search projects{% endif %}</h1></div></div>
+{% else %}
+<div class="page-head"><div class="page-title"><h1>Your projects</h1></div></div>
+{% endif %}
+
+{% if mode == "none" %}
+<section class="empty-panel" aria-labelledby="no-team-title">
+  <h2 id="no-team-title">Create your first team</h2>
+  <p>Projects belong to a team. Create one, or ask a teammate to add your email to theirs.</p>
+  <button class="btn btn-primary btn-lg" type="button" data-dialog-open="new-team-dialog" id="first-team-button">New team</button>
+</section>
+{% elif cards %}
+<p id="search-status" class="visually-hidden" role="status"></p>
+<ul id="project-grid" class="card-grid" role="list">
+  {% for card in cards %}
+  <li class="project-card" data-name="{{ card.name }}" data-saved="{{ card.saved_at|date:'U'|default:'0' }}">
+    <a class="card-link" href="{% url 'pages:project' card.id %}">
+      {% include "projects/_thumbnail.html" with thumbnail=card.thumbnail %}
+      <span class="card-body">
+        <span class="card-title-row"><span class="card-title truncate" title="{{ card.name }}">{{ card.name }}</span>{% if card.saved_at %}<span class="badge" title="Version {{ card.revision }}">v{{ card.revision }}</span>{% endif %}</span>
+        {% if mode != "team" and card.team_name %}<span class="card-team truncate" title="{{ card.team_name }}">{{ card.team_name }}</span>{% endif %}
+        <span class="card-meta truncate" title="{% include 'projects/_saved_by.html' %}">{% include "projects/_saved_by.html" %}</span>
+      </span>
+    </a>
+    <button id="card-menu-{{ forloop.counter }}" class="btn btn-sm btn-icon card-menu-button" type="button" data-menu aria-controls="card-menu-list-{{ forloop.counter }}" aria-label="More actions for {{ card.name }}"><svg width="14" height="4" viewBox="0 0 14 4" aria-hidden="true"><circle cx="2" cy="2" r="1.6" fill="#0E1822"/><circle cx="7" cy="2" r="1.6" fill="#0E1822"/><circle cx="12" cy="2" r="1.6" fill="#0E1822"/></svg></button>
+    <div id="card-menu-list-{{ forloop.counter }}" class="menu" role="menu" aria-label="{{ card.name }}" hidden>
+      <a class="menu-item" role="menuitem" href="{% url 'pages:project' card.id %}">Open</a>
+      <button class="menu-item" role="menuitem" type="button" data-rename-url="{% url 'pages:rename' card.id %}" data-name="{{ card.name }}">Rename</button>
+      <button class="menu-item menu-item-danger" role="menuitem" type="button" data-delete-url="{% url 'pages:delete' card.id %}" data-name="{{ card.name }}" data-confirm-body="Everyone on {% if card.team_name %}{{ card.team_name }}{% else %}{{ team.name }}{% endif %} loses this project. Its saved versions stay in the team's history, but it cannot be opened here again.">Delete</button>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+<p id="no-matches" class="no-matches" hidden>No projects in this list match your search.</p>
+{% elif mode == "team" %}
+<section class="empty-panel" aria-labelledby="no-projects-title">
+  <h2 id="no-projects-title">Start the first project</h2>
+  <p>Every member of {{ team.name }} can open and save it.</p>
+  <button class="btn btn-primary btn-lg" type="button" data-dialog-open="new-project-dialog" id="first-project-button">New project</button>
+</section>
+{% elif mode == "recent" %}
+<section class="empty-panel"><h2>Nothing saved yet</h2><p>Projects appear here after someone on your teams saves them.</p></section>
+{% elif mode == "search" and query %}
+<section class="empty-panel"><h2>No projects match</h2><p>Try fewer words, or check the spelling.</p></section>
+{% endif %}
+{% endblock %}
+
+{% block dialogs %}
+{% if form %}
+<dialog id="new-project-dialog" class="dialog" aria-labelledby="new-project-title"{% if form.errors %} data-open-on-load{% endif %}>
+  <form class="dialog-body" method="post" action="{% url 'pages:create' %}" novalidate>
+    {% csrf_token %}
+    <div class="dialog-head"><h2 id="new-project-title" class="dialog-title">New project</h2></div>
+    <div class="field">
+      <label for="id_name">Project name<span class="required"> (required)</span></label>
+      <input id="id_name" class="input" name="name" maxlength="200" required data-required="Enter a project name." autocomplete="off" value="{{ form.name.value|default_if_none:'' }}"{% if form.name.errors %} aria-invalid="true"{% endif %} aria-describedby="name-error">
+      <p id="name-error" class="field-error">{{ form.name.errors|join:" " }}</p>
+    </div>
+    <div class="field">
+      <label for="id_team">Team</label>
+      <select id="id_team" class="input" name="team" aria-describedby="team-error">
+        {% for choice in form.team.field.queryset %}<option value="{{ choice.pk }}"{% if form.team.value|stringformat:"s" == choice.pk|stringformat:"s" %} selected{% endif %}>{{ choice.name }}</option>{% endfor %}
+      </select>
+      <p id="team-error" class="field-error">{{ form.team.errors|join:" " }}</p>
+    </div>
+    <div class="dialog-actions"><button class="btn btn-lg" type="button" data-dialog-close>Cancel</button><button class="btn btn-primary btn-lg" type="submit">Create project</button></div>
+  </form>
+</dialog>
+{% endif %}
+{% if cards %}
+<dialog id="rename-dialog" class="dialog" aria-labelledby="rename-title">
+  <form class="dialog-body" method="post" action="" novalidate>
+    {% csrf_token %}
+    <div class="dialog-head"><h2 id="rename-title" class="dialog-title">Rename project</h2></div>
+    <div class="field">
+      <label for="rename-name">Project name<span class="required"> (required)</span></label>
+      <input id="rename-name" class="input" name="name" maxlength="200" required data-required="Enter a project name." autocomplete="off" aria-describedby="rename-error">
+      <p id="rename-error" class="field-error"></p>
+    </div>
+    <div class="dialog-actions"><button class="btn btn-lg" type="button" data-dialog-close>Cancel</button><button class="btn btn-primary btn-lg" type="submit">Rename</button></div>
+  </form>
+</dialog>
+<form id="delete-project-form" method="post" action="" hidden>{% csrf_token %}</form>
 {% endif %}
 {% endblock %}

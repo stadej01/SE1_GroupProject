@@ -1,11 +1,11 @@
-{% extends "accounts/base.html" %}
+{% extends "accounts/auth.html" %}
 {% load static %}
 {% block extra_head %}
 <link rel="stylesheet" href="{% static 'accounts/reset.css' %}">
 <script src="{% static 'accounts/reset.js' %}" defer></script>
 {% endblock %}
-{% block content %}
-<section class="reset-card panel" aria-labelledby="reset-title">
+{% block form %}
+<section class="reset-card auth-form" aria-labelledby="reset-title">
   {% block card %}{% endblock %}
   {% block footer %}<p class="reset-footer"><a href="{% url 'accounts:login' %}">Back to log in</a></p>{% endblock %}
 </section>

@@ -26,37 +26,61 @@ async function person(browser: Browser, baseURL: string | undefined, label: stri
   await page.goto("/accounts/register/");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Display name").fill(name);
-  await page.getByLabel("Password:", { exact: true }).fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByLabel("Password confirmation").fill(password);
   await page.getByRole("button", { name: "Create account", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your projects", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
   return { context, page, email, name };
 }
 
+const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 async function createTeam(page: Page, name = `Team ${randomUUID().slice(0, 8)}`) {
-  await page.getByLabel("Team name").fill(name);
-  await page.getByRole("button", { name: "Create team", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText(`Created ${name}.`);
-  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "New team" });
+  if (!(await dialog.isVisible())) await page.getByRole("button", { name: "New team", exact: true }).click();
+  await dialog.getByLabel("Team name").fill(name);
+  await dialog.getByRole("button", { name: "Create team", exact: true }).click();
+  await expect(page.getByRole("status").first()).toContainText(`Created ${name}.`);
+  await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
   return name;
 }
 
-async function openMembers(page: Page, team: string) {
-  await page.getByRole("link", { name: `Manage members of ${team}`, exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(team);
+// A team's pages carry Projects and Members tabs; the sidebar links every team.
+async function openTeam(page: Page, team: string) {
+  await page.getByRole("navigation", { name: "Workspace" })
+    .getByRole("link", { name: new RegExp(`^${escapeRe(team)}\\s*,`) }).click();
+  await expect(page.getByRole("heading", { level: 1, name: team, exact: true })).toBeVisible();
 }
 
+async function openMembers(page: Page, team: string) {
+  if (!(await page.getByRole("navigation", { name: team, exact: true }).isVisible())) await openTeam(page, team);
+  await page.getByRole("navigation", { name: team, exact: true }).getByRole("link", { name: /^Members/ }).click();
+  await expect(page).toHaveURL(/\/teams\/\d+\/$/);
+  await expect(page.getByRole("heading", { level: 1, name: team, exact: true })).toBeVisible();
+}
+
+// Search for a registered person in the Add members dialog, pick them, and add them.
 async function addMember(page: Page, email: string) {
-  await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Add member", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add members" });
+  if (!(await dialog.isVisible())) await page.getByRole("button", { name: "Add members", exact: true }).click();
+  await dialog.getByRole("combobox").fill(email);
+  await dialog.getByRole("option", { name: new RegExp(escapeRe(email), "i") }).click();
+  await dialog.locator("#add-members-submit").click();
+}
+
+async function expectNewProjectTeam(page: Page, team: string) {
+  await page.getByRole("button", { name: "New project", exact: true }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New project" });
+  await expect(dialog.getByRole("combobox", { name: "Team", exact: true })).toHaveText(team);
+  return dialog;
 }
 
 async function createProject(page: Page, team: string) {
   const name = `Story ${randomUUID().slice(0, 8)}`;
-  await page.getByRole("link", { name: "Projects", exact: true }).click();
-  await page.getByLabel("Project name").fill(name);
-  await expect(page.getByLabel("Team:", { exact: true }).locator("option:checked")).toHaveText(team);
-  await page.getByRole("button", { name: "Create project", exact: true }).click();
+  await openTeam(page, team);
+  const dialog = await expectNewProjectTeam(page, team);
+  await dialog.getByLabel("Project name").fill(name);
+  await dialog.getByRole("button", { name: "Create project", exact: true }).click();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   await expect(page.locator("#markdown-source")).toBeEnabled();
   return { name, url: page.url() };
@@ -85,17 +109,19 @@ async function sharedTeam(browser: Browser, baseURL: string | undefined) {
 test("a signed-in user creates a team, and a blank name shows an error", async ({ browser, baseURL }) => {
   const ada = await person(browser, baseURL, "Ada");
   try {
-    await ada.page.getByLabel("Team name").fill("   ");
-    await ada.page.getByRole("button", { name: "Create team", exact: true }).click();
-    await expect(ada.page.getByText("Enter a team name.")).toBeVisible();
-    await expect(ada.page.getByLabel("Team name")).toBeFocused();
-    await expect(ada.page.getByLabel("Team name")).toHaveAccessibleDescription("Enter a team name.");
+    await ada.page.getByRole("button", { name: "New team", exact: true }).click();
+    const dialog = ada.page.getByRole("dialog", { name: "New team" });
+    await dialog.getByLabel("Team name").fill("   ");
+    await dialog.getByRole("button", { name: "Create team", exact: true }).click();
+    await expect(dialog.getByText("Enter a team name.")).toBeVisible();
+    await expect(dialog.getByLabel("Team name")).toBeFocused();
+    await expect(dialog.getByLabel("Team name")).toHaveAccessibleDescription("Enter a team name.");
     const team = await createTeam(ada.page);
-    await expect(ada.page.getByLabel("Team:", { exact: true }).locator("option:checked")).toHaveText(team);
-    expect(new URL(ada.page.url()).hash).toMatch(/^#team-\d+$/);
-    await expect(ada.page.getByRole("link", { name: `Manage members of ${team}` })).toHaveText("Manage members");
+    expect(new URL(ada.page.url()).searchParams.get("team")).toMatch(/^\d+$/);
+    await expect(ada.page.getByRole("navigation", { name: team, exact: true }).getByRole("link", { name: /^Members/ })).toBeVisible();
+    await (await expectNewProjectTeam(ada.page, team)).getByRole("button", { name: "Cancel", exact: true }).click();
     await openMembers(ada.page, team);
-    await expect(ada.page.getByRole("heading", { name: "Members (1)" })).toBeVisible();
+    await expect(ada.page.getByRole("heading", { name: "Members (1)" })).toBeAttached();
     await expect(ada.page.locator(".members li")).toHaveCount(1);
     await expect(ada.page.locator(".members li")).toContainText(ada.email);
     await expect(ada.page.locator(".members li .you")).toHaveText("You");
@@ -110,30 +136,37 @@ test("a shared team opens the same project for both members and keeps its contex
   try {
     await openMembers(owner.page, `${owner.name}'s team`);
     await addMember(owner.page, mate.email);
-    await owner.page.getByRole("link", { name: "Projects", exact: true }).click();
+    await expect(owner.page.getByRole("status").first()).toContainText(`Added ${mate.name}.`);
     const team = await createTeam(owner.page);
     await openMembers(owner.page, team);
-    await addMember(owner.page, `nobody-${randomUUID()}@example.com`);
-    await expect(owner.page.getByText("No account uses this email.")).toBeVisible();
-    await expect(owner.page.getByLabel("Email")).toBeFocused();
-    await expect(owner.page.getByLabel("Email")).toHaveAccessibleDescription(/No account uses this email/);
-    await owner.page.getByRole("button", { name: "Copy sign-up link" }).click();
+
+    // An email with no account offers the sign-up link instead.
+    await owner.page.getByRole("button", { name: "Add members", exact: true }).click();
+    const dialog = owner.page.getByRole("dialog", { name: "Add members" });
+    await dialog.getByRole("combobox").fill(`nobody-${randomUUID()}@example.com`);
+    await expect(dialog.locator(".person-note")).toContainText("No account uses this email.");
+    await dialog.getByRole("button", { name: "Copy sign-up link" }).click();
     expect(await owner.page.evaluate(() => navigator.clipboard.readText())).toBe(new URL("/accounts/register/", baseURL).href);
-    await owner.page.getByRole("button", { name: `${mate.name} ${mate.email}` }).click();
-    await expect(owner.page.getByLabel("Registered email")).toHaveValue(mate.email);
-    await expect(owner.page.getByRole("heading", { name: "Members (1)" })).toBeVisible();
-    await owner.page.getByRole("button", { name: "Add member", exact: true }).click();
-    await expect(owner.page.getByRole("region", { name: "Members (2)" }).getByRole("status"))
-      .toHaveText(`Added ${mate.name}.`);
-    await expect(owner.page.getByRole("region", { name: "From your other teams" })).toBeHidden();
-    await addMember(owner.page, mate.email.toUpperCase());
-    await expect(owner.page.getByText(`${mate.name} is already a member of this team.`)).toBeVisible();
+
+    // A teammate from another team is suggested by name.
+    await dialog.getByRole("combobox").fill(mate.name);
+    await expect(dialog.getByText("From your other teams")).toBeVisible();
+    await dialog.getByRole("option", { name: new RegExp(escapeRe(mate.email)) }).click();
+    await dialog.locator("#add-members-submit").click();
+    await expect(owner.page.getByRole("status").first()).toContainText(`Added ${mate.name}.`);
     await expect(owner.page.locator(".members li")).toHaveCount(2);
+
+    // Someone already on the team cannot be picked again.
+    await owner.page.getByRole("button", { name: "Add members", exact: true }).click();
+    await dialog.getByRole("combobox").fill(mate.email.toUpperCase());
+    await expect(dialog.getByRole("option", { name: new RegExp(escapeRe(mate.email), "i") })).toHaveAttribute("aria-disabled", "true");
+    await expect(dialog.getByText("Already a member")).toBeVisible();
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
 
     const project = await createProject(owner.page, team);
     await mate.page.reload();
-    await expect(mate.page.getByRole("heading", { name: team, exact: true })).toBeVisible();
-    await expect(mate.page.getByRole("link", { name: project.name, exact: true })).toBeVisible();
+    await openTeam(mate.page, team);
+    await expect(mate.page.getByRole("link", { name: project.name }).first()).toBeVisible();
     await openMembers(mate.page, team);
     await expect(mate.page.locator(".members li")).toHaveCount(2);
     await expect(mate.page.locator(".members li", { hasText: mate.email }).locator(".you")).toHaveText("You");
@@ -141,9 +174,9 @@ test("a shared team opens the same project for both members and keeps its contex
     await expect(owner.page.locator("#project-team")).toHaveText(`Team: ${team}`);
     await expect(owner.page.locator("#current-user")).toHaveText(`Signed in as ${owner.name}`);
     await owner.page.getByRole("link", { name: "← Projects", exact: true }).click();
-    expect(new URL(owner.page.url()).hash).toMatch(/^#team-\d+$/);
-    await expect(owner.page.locator(":target h2")).toHaveText(team);
-    await expect(owner.page.getByLabel("Team:", { exact: true }).locator("option:checked")).toHaveText(team);
+    expect(new URL(owner.page.url()).searchParams.get("team")).toMatch(/^\d+$/);
+    await expect(owner.page.getByRole("heading", { level: 1, name: team, exact: true })).toBeVisible();
+    await (await expectNewProjectTeam(owner.page, team)).getByRole("button", { name: "Cancel", exact: true }).click();
     await openProject(mate.page, project.url);
     await expect(mate.page.locator("#current-user")).toHaveText(`Signed in as ${mate.name}`);
   } finally {
@@ -161,7 +194,7 @@ test("a removed member loses the team, gets 403, and an open editor keeps its te
     await source.fill(markdown);
     await mate.page.getByRole("button", { name: "Parse Markdown" }).click();
     await mate.page.locator('.react-flow__node[data-id="Node_Shop"]').click();
-    await mate.page.getByLabel("Dialogue (one line per paragraph)").fill("Keep my graph edit.");
+    await mate.page.getByLabel("Dialogue (required)").fill("Keep my graph edit.");
     await mate.page.getByRole("button", { name: "Apply to Markdown", exact: true }).click();
     await expect(source).toHaveValue(markdown);
 
@@ -192,9 +225,9 @@ test("a removed member loses the team, gets 403, and an open editor keeps its te
 
     await back.click();
     await mate.page.getByRole("button", { name: "Leave editor" }).click();
-    await expect(mate.page.getByRole("heading", { name: "Your projects" })).toBeVisible();
+    await expect(mate.page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
     const other = mate.page;
-    await expect(other.getByRole("heading", { name: team, exact: true })).toHaveCount(0);
+    await expect(other.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: new RegExp(`^${escapeRe(team)}\\s*,`) })).toHaveCount(0);
     expect((await other.goto(project.url))!.status()).toBe(403);
     expect((await other.request.get(project.url.replace("/projects/", "/api/v1/projects/").replace(/\/$/, ""))).status()).toBe(403);
     const teamPage = await other.goto(owner.page.url());
@@ -215,7 +248,7 @@ test("a member leaves, and the last member cannot leave", async ({ browser, base
     const dialog = mate.page.getByRole("dialog", { name: `Leave ${team}?` });
     await dialog.getByRole("button", { name: "Leave team", exact: true }).click();
     await expect(mate.page.getByRole("status")).toContainText(`You left ${team}.`);
-    await expect(mate.page.getByRole("heading", { name: team, exact: true })).toHaveCount(0);
+    await expect(mate.page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: new RegExp(`^${escapeRe(team)}\\s*,`) })).toHaveCount(0);
 
     await owner.page.reload();
     const leave = owner.page.getByRole("button", { name: "Leave team", exact: true });
@@ -251,7 +284,7 @@ test("a signed-in nonmember gets 403 for the team page and member changes", asyn
     await expect(owner.page.locator(".members li")).toHaveCount(2);
     await expect(owner.page.locator(".members")).not.toContainText(outsider.email);
     await expect(owner.page.locator(".members")).toContainText(mate.email);
-    await expect(owner.page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(team);
+    await expect(owner.page.getByRole("heading", { level: 1, name: team, exact: true })).toBeVisible();
   } finally {
     await owner.context.close();
     await mate.context.close();
@@ -276,14 +309,14 @@ test("after a 409, a member copies unsaved Markdown with graph edits and loads t
 
     // The mate applies a graph edit that has not reached the Markdown box yet.
     await mate.page.locator('.react-flow__node[data-id="Node_Shop"]').click();
-    await mate.page.getByLabel("Dialogue (one line per paragraph)").fill("Edited in the graph.");
+    await mate.page.getByLabel("Dialogue (required)").fill("Edited in the graph.");
     await mate.page.getByRole("button", { name: "Apply to Markdown", exact: true }).click();
     await expect(mate.page.locator("#save-status")).toHaveText("Unsaved changes");
     const sourceBefore = await mate.page.locator("#markdown-source").inputValue();
     expect(sourceBefore).not.toContain("Edited in the graph.");
 
     await mate.page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(mate.page.locator("#conflict-message")).toContainText("A newer version was saved (revision 3).");
+    await expect(mate.page.locator("#conflict-message")).toContainText("Version 3 was saved after you opened this project.");
     await expect(mate.page.locator("#markdown-source")).toHaveValue(sourceBefore);
     await expect(mate.page.locator(".react-flow__node")).toHaveCount(2);
 
@@ -334,7 +367,7 @@ test("loading the latest version locks editing, and a failed load keeps the text
     const mine = "# Mine\nMate: Keep this.";
     await mate.page.locator("#markdown-source").fill(mine);
     await mate.page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(mate.page.locator("#conflict-message")).toContainText("A newer version was saved");
+    await expect(mate.page.locator("#conflict-message")).toContainText("was saved after you opened this project");
 
     // A refused clipboard shows the text to copy by hand.
     await mate.page.evaluate(() => {
@@ -360,7 +393,8 @@ test("loading the latest version locks editing, and a failed load keeps the text
     await expect(mate.page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
     await expect(load).toBeDisabled();
     release();
-    await expect(mate.page.locator("#save-status")).toHaveText("Could not reach the server. Your text is still here. Try again.");
+    await expect(mate.page.locator("#save-status")).toHaveText("Not loaded");
+    await expect(mate.page.locator("#editor-alert-text")).toHaveText("Could not reach the server. Your text is still here. Try again.");
     await expect(mate.page.locator("#markdown-source")).toBeEnabled();
     await expect(mate.page.locator("#markdown-source")).toHaveValue(mine);
     await expect(load).toBeEnabled();
@@ -398,7 +432,7 @@ test("after loading the latest version, Undo and Delete cannot bring back the st
     await mate.page.getByRole("button", { name: /^Delete selected/ }).click();
     await expect(mate.page.locator(".react-flow__node")).toHaveCount(1);
     await mate.page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(mate.page.locator("#conflict-message")).toContainText("A newer version was saved");
+    await expect(mate.page.locator("#conflict-message")).toContainText("was saved after you opened this project");
 
     await mate.page.getByRole("button", { name: "Load latest version", exact: true }).click();
     await mate.page.getByRole("dialog", { name: "Load the latest version?" })

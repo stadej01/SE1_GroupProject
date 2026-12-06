@@ -18,7 +18,9 @@ export function locateNode(source: string, id: string): Pick<GraphNode, "source_
 }
 
 export function appendNode(source: string, id: string, speaker: string, dialogue: string): string {
-  return source.trimEnd() + `\n\n# ${id}\n${speaker}: ${dialogue}\n`;
+  const node = `# ${id}\n${speaker}: ${dialogue}\n`;
+  // An empty project's first node starts at the top of the Markdown.
+  return source.trim() ? `${source.trimEnd()}\n\n${node}` : node;
 }
 
 /** Replace the document-level starting node directives. */

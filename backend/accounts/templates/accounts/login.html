@@ -1,120 +1,26 @@
 {% extends "accounts/reset/base.html" %}
-{% block title %}Log in · Dialogue editor{% endblock %}
+{% block title %}Log in · Dialogue Scripting Tool{% endblock %}
 {% block card %}
   <h1 id="reset-title">Log in</h1>
-  {% if password_just_reset %}<p class="message auth-notice" role="status">Password changed. Log in with the new one.</p>{% endif %}
-  <form id="login-form" method="post" action="{% url 'auth-login' %}" data-next="{{ next }}" data-csrf-cookie="{{ csrf_cookie_name }}" novalidate>
+  {% if password_just_reset %}<p class="notice notice-success auth-notice" role="status">Password changed. Log in with the new one.</p>{% endif %}
+  <form id="login-form" class="auth-form" method="post" action="{% url 'auth-login' %}" data-next="{{ next }}" data-csrf-cookie="{{ csrf_cookie_name }}" novalidate>
     {% csrf_token %}
-    <p id="login-error" class="error-banner auth-notice" role="alert" hidden></p>
-    <div class="reset-field">
-      <label for="id_email">Email:</label>
-      <input type="email" name="email" id="id_email" autocomplete="username" aria-describedby="email-error">
-      <span id="email-error" class="field-error" hidden></span>
+    <p id="login-error" class="notice notice-error" role="alert" hidden></p>
+    <div class="field">
+      <label for="id_email">Email</label>
+      <input class="input" type="email" name="email" id="id_email" autocomplete="username" autofocus aria-describedby="email-error">
+      <p id="email-error" class="field-error" hidden></p>
     </div>
-    <div class="reset-field">
-      <label for="id_password">Password:</label>
+    <div class="field">
+      <label for="id_password">Password</label>
       <div class="reset-password">
-        <input type="password" name="password" id="id_password" autocomplete="current-password" aria-describedby="password-error">
+        <input class="input" type="password" name="password" id="id_password" autocomplete="current-password" aria-describedby="password-error">
         {% include "accounts/reset/password_toggle.html" with label="password" field_id="id_password" only %}
       </div>
-      <span id="password-error" class="field-error" hidden></span>
+      <p id="password-error" class="field-error" hidden></p>
     </div>
     <p class="forgot-password"><a href="{% url 'accounts:password_reset' %}">Forgot password?</a></p>
-    <button class="reset-action primary" type="submit">Log in</button>
+    <button class="btn btn-primary" type="submit">Log in</button>
   </form>
-<script>
-  (() => {
-    // The login API checks the email and password. With our CSRF token it also sets the token cookie.
-    const form = document.getElementById("login-form");
-    const button = form.querySelector('button[type="submit"]');
-    const formError = document.getElementById("login-error");
-    const fields = ["email", "password"].map(name => ({
-      name,
-      input: document.getElementById(`id_${name}`),
-      error: document.getElementById(`${name}-error`),
-    }));
-    // Read the cookie when sending, because a login in another tab starts a new CSRF token.
-    const csrfToken = () => {
-      const prefix = `${form.dataset.csrfCookie}=`;
-      const cookie = document.cookie.split(";").map(value => value.trim()).find(value => value.startsWith(prefix));
-      return cookie ? decodeURIComponent(cookie.slice(prefix.length)) : form.elements.csrfmiddlewaretoken.value;
-    };
-    const show = (element, text) => {
-      element.textContent = text;
-      element.hidden = !text;
-    };
-    for (const { input, error } of fields) {
-      input.addEventListener("input", () => {
-        show(error, "");
-        input.removeAttribute("aria-invalid");
-      });
-    }
-
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
-      show(formError, "");
-      for (const field of fields) {
-        show(field.error, "");
-        field.input.removeAttribute("aria-invalid");
-      }
-      const email = fields[0];
-      const emailDomain = email.input.value.split("@").pop().toLowerCase();
-      const missingDomainSuffix = !emailDomain.includes(".") && emailDomain !== "localhost";
-      if (email.input.value && (email.input.validity.typeMismatch || missingDomainSuffix)) {
-        show(email.error, "Enter an email address like name@example.com.");
-        email.input.setAttribute("aria-invalid", "true");
-        email.input.focus();
-        return;
-      }
-      button.disabled = true;
-      button.textContent = "Logging in…";
-      try {
-        let response;
-        try {
-          response = await fetch(form.action, {
-            method: "POST",
-            credentials: "same-origin",
-            headers: {
-              "Content-Type": "application/json",
-              Accept: "application/json",
-              Prefer: "return=minimal",
-              "X-CSRFToken": csrfToken(),
-            },
-            body: JSON.stringify(Object.fromEntries(fields.map(field => [field.name, field.input.value]))),
-          });
-        } catch {
-          show(formError, "Could not reach the server. Try again.");
-          return;
-        }
-        if (response.ok) {
-          window.location.assign(form.dataset.next);
-          return;
-        }
-        const body = await response.json().catch(() => ({}));
-        const invalid = fields.filter(field => body[field.name]);
-        if (response.status === 400 && invalid.length) {
-          for (const field of invalid) {
-            show(field.error, [].concat(body[field.name]).join(" "));
-            field.input.setAttribute("aria-invalid", "true");
-          }
-          invalid[0].input.focus();
-        } else {
-          show(formError, typeof body.detail === "string"
-            ? body.detail : `The server had a problem (${response.status}). Try again.`);
-          if (response.status === 401) {
-            const password = form.elements.password;
-            password.value = "";
-            password.type = "password";
-            form.querySelector(".reset-eye").setAttribute("aria-pressed", "false");
-            password.focus();
-          }
-        }
-      } finally {
-        button.disabled = false;
-        button.textContent = "Log in";
-      }
-    });
-  })();
-</script>
 {% endblock %}
-{% block footer %}<p class="reset-footer">New here? <a href="{% url 'accounts:register' %}">Create an account</a></p>{% endblock %}
+{% block footer %}<p class="auth-switch">New here? <a href="{% url 'accounts:register' %}">Create an account</a></p>{% endblock %}

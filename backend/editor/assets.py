@@ -3,13 +3,21 @@ import json
 from django.contrib.staticfiles import finders
 from django.templatetags.static import static
 
-def frontend_assets():
+EDITOR_ENTRY = "src/main.tsx"
+SITE_ENTRY = "src/site.ts"
+SHOWCASE_ENTRY = "src/showcase.tsx"
+
+
+def frontend_assets(entry=EDITOR_ENTRY):
+    """The script and stylesheets of one Vite entry, or None when the build is missing."""
     manifest_path = finders.find("editor/dist/manifest.json")
     if not manifest_path:
         return None
     with open(manifest_path, encoding="utf-8") as handle:
         manifest = json.load(handle)
-    script = f'editor/dist/{manifest["src/main.tsx"]["file"]}'
+    if entry not in manifest:
+        return None
+    script = f'editor/dist/{manifest[entry]["file"]}'
     if not finders.find(script):
         return None
     styles, visited = [], set()
@@ -24,5 +32,5 @@ def frontend_assets():
             url = static(f"editor/dist/{name}")
             if url not in styles:
                 styles.append(url)
-    collect("src/main.tsx")
+    collect(entry)
     return {"script": static(script), "styles": styles}

@@ -1,0 +1,34 @@
+{% extends "accounts/base.html" %}{% load ui workspace %}
+{% block body %}
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="app-shell">
+  {% block sidebar %}{% workspace_sidebar current_team_id=sidebar_team_id section=sidebar_section %}{% endblock %}
+  <main id="main" class="workspace-main" tabindex="-1">
+    {% if messages %}
+    <div class="notices" role="status">
+      {% for message in messages %}<p class="notice {% if message.level_tag == 'error' %}notice-error{% else %}notice-success{% endif %}">{{ message }}</p>{% endfor %}
+    </div>
+    {% endif %}
+    {% block main %}{% endblock %}
+  </main>
+</div>
+{% block dialogs %}{% endblock %}
+<dialog id="new-team-dialog" class="dialog" aria-labelledby="new-team-title"{% if team_form.errors %} data-open-on-load{% endif %}>
+  <form class="dialog-body" method="post" action="{% url 'teams:create' %}" novalidate>
+    {% csrf_token %}
+    <div class="dialog-head"><h2 id="new-team-title" class="dialog-title">New team</h2><p class="dialog-text">You are its first member. Add people after it is created.</p></div>
+    <div class="field">
+      <label for="id_team-name">Team name<span class="required"> (required)</span></label>
+      <input id="id_team-name" class="input" name="team-name" maxlength="200" required data-required="Enter a team name." value="{{ team_form.name.value|default_if_none:'' }}"{% if team_form.name.errors %} aria-invalid="true"{% endif %} aria-describedby="team-name-error" autocomplete="off">
+      <p id="team-name-error" class="field-error">{{ team_form.name.errors|join:" " }}</p>
+    </div>
+    <div class="dialog-actions"><button class="btn btn-lg" type="button" data-dialog-close>Cancel</button><button class="btn btn-primary btn-lg" type="submit">Create team</button></div>
+  </form>
+</dialog>
+<dialog id="confirm-dialog" class="dialog" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+  <div class="dialog-body">
+    <div class="dialog-head"><h2 id="confirm-title" class="dialog-title"></h2><p id="confirm-body" class="dialog-text"></p></div>
+    <div class="dialog-actions"><button class="btn btn-lg" type="button" data-dialog-close>Cancel</button><button id="confirm-submit" class="btn btn-danger btn-lg" type="button"></button></div>
+  </div>
+</dialog>
+{% endblock %}

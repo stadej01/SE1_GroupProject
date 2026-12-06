@@ -23,10 +23,10 @@ async function register(page: Page, displayName: string) {
   await page.getByRole("link", { name: "Create an account" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Display name").fill(displayName);
-  await page.getByLabel("Password:", { exact: true }).fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByLabel("Password confirmation").fill(password);
   await page.getByRole("button", { name: "Create account", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your projects", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
   return email;
 }
 
@@ -58,6 +58,7 @@ async function openNode(page: Page, nodeId: string) {
 test("reviewers comment on nodes without changing or exporting the dialogue", async ({ page: reviewer, browser }) => {
   // AC1: reviewer A comments on a saved node.
   const reviewerEmail = await register(reviewer, "Reviewer A");
+  await reviewer.getByRole("button", { name: "New project", exact: true }).first().click();
   await reviewer.getByLabel("Project name").fill(`Comments ${randomUUID()}`);
   await reviewer.getByRole("button", { name: "Create project", exact: true }).click();
   await expect(reviewer.locator("#markdown-source")).toBeEnabled();
@@ -152,6 +153,7 @@ test("reviewers comment on nodes without changing or exporting the dialogue", as
 
 test("unsent comments stay with their node and leaving asks first", async ({ page }) => {
   await register(page, "Reviewer D");
+  await page.getByRole("button", { name: "New project", exact: true }).first().click();
   await page.getByLabel("Project name").fill(`Drafts ${randomUUID()}`);
   await page.getByRole("button", { name: "Create project", exact: true }).click();
   await expect(page.locator("#markdown-source")).toBeEnabled();
@@ -185,12 +187,13 @@ test("unsent comments stay with their node and leaving asks first", async ({ pag
   await expect(input).toHaveValue("Half a thought");
   accept = true;
   await back.click();
-  await expect(page.getByRole("heading", { name: "Your projects", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
   expect(messages).toEqual(Array(2).fill("confirm: You have a comment that is not sent. Leave without it?"));
 });
 
 test("a node that is not saved yet cannot get a comment", async ({ page }) => {
   await register(page, "Reviewer C");
+  await page.getByRole("button", { name: "New project", exact: true }).first().click();
   await page.getByLabel("Project name").fill(`Unsaved ${randomUUID()}`);
   await page.getByRole("button", { name: "Create project", exact: true }).click();
   await expect(page.locator("#markdown-source")).toBeEnabled();

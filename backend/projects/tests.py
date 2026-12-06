@@ -17,17 +17,18 @@ from rest_framework.test import APIClient, APITestCase
 from accounts.tokens import create_token
 
 from teams.models import Team, TeamMembership
+from teams.services import NotAMember
 
 from .checks import SECRET_KEY_PLACEHOLDER, required_configuration
 from .models import NodePosition, Project
-from .services import commit_author, commit_message, save_project
+from .services import commit_author, commit_message, delete_message, save_project
 from .storage import (
     ContentStoreError,
     GitHubContentStore,
     InMemoryContentStore,
     get_content_store,
 )
-from .views import get_member_project
+from .views import CONTENT_UNAVAILABLE, get_member_project
 
 # Create your tests here.
 
@@ -58,15 +59,28 @@ class FakeGitHub:
             self.branch_files[path] = f"blob-{commit_sha}"
             return io.BytesIO(json.dumps({"commit": {"sha": commit_sha}}).encode())
 
+        if request.get_method() == "DELETE":
+            body = json.loads(request.data)
+            if path not in self.branch_files or body.get("sha") != self.branch_files[path]:
+                raise HTTPError(request.full_url, 409, "Conflict", None, None)
+            commit_sha = f"{len(self.commits) + 1:040x}"
+            self.commits[commit_sha] = (path, None)
+            del self.branch_files[path]
+            body = {"content": None, "commit": {"sha": commit_sha}}
+            return io.BytesIO(json.dumps(body).encode())
+
         if ref == self.branch and path in self.branch_files:
             return io.BytesIO(json.dumps({"sha": self.branch_files[path]}).encode())
         stored = self.commits.get(ref)
-        if stored is None or stored[0] != path:
+        if stored is None or stored[0] != path or stored[1] is None:
             raise HTTPError(request.full_url, 404, "Not Found", None, None)
         return io.BytesIO(stored[1])
 
     def puts(self):
         return [json.loads(r.data) for r in self.requests if r.get_method() == "PUT"]
+
+    def deletes(self):
+        return [json.loads(r.data) for r in self.requests if r.get_method() == "DELETE"]
 
 
 class GitHubContentStoreTests(SimpleTestCase):
@@ -1243,3 +1257,318 @@ class ExportCsrfTests(ProjectAPITestCase):
         response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, status.HTTP_422_UNPROCESSABLE_ENTITY)
+
+
+class GitHubDeleteTests(SimpleTestCase):
+    PATH = "teams/1/projects/act-1.md"
+
+    def setUp(self):
+        self.github = FakeGitHub()
+        patcher = mock.patch("projects.storage.urlopen", side_effect=self.github)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.store = GitHubContentStore("team6/dialogue-content", "test-token")
+
+    def test_delete_commits_the_removal_and_earlier_commits_stay_readable(self):
+        saved = self.store.write(self.PATH, "# Node_1\nHello!\n", "Save")
+        author = {"name": "Leyan", "email": "user-7@dialogue.invalid"}
+
+        removal = self.store.delete(self.PATH, "Delete Act 1", author=author)
+
+        [body] = self.github.deletes()
+        self.assertEqual(body, {
+            "message": "Delete Act 1", "branch": "main", "author": author,
+            "sha": f"blob-{saved}",
+        })
+        delete = next(r for r in self.github.requests if r.get_method() == "DELETE")
+        self.assertEqual(
+            delete.full_url,
+            "https://api.github.com/repos/team6/dialogue-content/contents/"
+            "teams/1/projects/act-1.md",
+        )
+        self.assertEqual(removal, f"{2:040x}")
+        self.assertNotIn(self.PATH, self.github.branch_files)
+        self.assertEqual(self.store.read(self.PATH, saved), "# Node_1\nHello!\n")
+
+    def test_missing_file_returns_none_without_a_commit(self):
+        self.assertIsNone(self.store.delete(self.PATH, "Delete"))
+        self.assertEqual(self.github.deletes(), [])
+
+    def test_github_failures_raise_content_store_error(self):
+        url = "https://api.github.com/repos/team6/dialogue-content/contents/x.md"
+        for failure in (HTTPError(url, 401, "Unauthorized", None, None), URLError("down")):
+            with (
+                self.subTest(failure=failure),
+                mock.patch("projects.storage.urlopen", side_effect=failure),
+                self.assertRaises(ContentStoreError),
+            ):
+                self.store.delete(self.PATH, "Delete")
+
+    def test_delete_takes_the_branch_lock_before_touching_github(self):
+        self.store.write(self.PATH, "# Node_1\n", "Save")
+        cursor = FakeCursor()
+
+        def check_lock_was_taken(request, timeout):
+            self.assertTrue(
+                any("pg_advisory_xact_lock" in sql for sql, _ in cursor.statements)
+            )
+            return self.github(request, timeout)
+
+        with (
+            mock.patch("projects.storage.connection", FakePostgres(cursor)),
+            mock.patch("projects.storage.urlopen", side_effect=check_lock_was_taken),
+        ):
+            self.store.delete(self.PATH, "Delete")
+
+        self.assertEqual(
+            cursor.statements[1],
+            ("SELECT pg_advisory_xact_lock(%s)", [self.store.write_lock_key()]),
+        )
+
+    def test_lock_timeout_deletes_nothing(self):
+        self.store.write(self.PATH, "# Node_1\n", "Save")
+        requests_before = len(self.github.requests)
+        cursor = FakeCursor(lock_error=lock_timeout_error())
+
+        with (
+            mock.patch("projects.storage.connection", FakePostgres(cursor)),
+            self.assertRaisesMessage(ContentStoreError, "Timed out"),
+        ):
+            self.store.delete(self.PATH, "Delete")
+
+        self.assertEqual(len(self.github.requests), requests_before)
+        self.assertIn(self.PATH, self.github.branch_files)
+
+
+class InMemoryDeleteTests(SimpleTestCase):
+    def test_delete_forgets_the_path_and_returns_a_commit_style_sha(self):
+        store = InMemoryContentStore()
+        sha = store.write("a.md", "# A\n", "Save")
+        other = store.write("b.md", "# B\n", "Save")
+
+        removal = store.delete("a.md", "Delete")
+
+        self.assertRegex(removal, r"^[0-9a-f]{40}$")
+        with self.assertRaises(ContentStoreError):
+            store.read("a.md", sha)
+        self.assertEqual(store.read("b.md", other), "# B\n")
+        self.assertIsNone(store.delete("a.md", "Delete again"))
+
+
+class DeleteCommitTextTests(SimpleTestCase):
+    def test_message_names_the_project_and_saver_on_one_line(self):
+        project = Project(name='Act "1"\nend\\', head_commit_sha="a" * 40)
+        user = get_user_model()(pk=7, display_name="Lin\nYe")
+
+        self.assertEqual(
+            delete_message(project, user), r'docs(dialogue): delete "Act \"1\" end\\" by Lin Ye'
+        )
+
+
+class SaveRecordTests(ProjectAPITestCase):
+    MARKDOWN = '# Node_1\nNarrator: Hello!\n* "Go" -> Node_2\n\n# Node_2\nNarrator: Bye.\n'
+    NODES = [
+        {"id": "Node_1", "position": {"x": 120, "y": 300}},
+        {"id": "Node_2", "position": {"x": 420, "y": 300}},
+    ]
+
+    def preview_positions(self, project_id):
+        project = Project.objects.get(pk=project_id)
+        return {node["id"]: (node["x"], node["y"]) for node in project.preview["nodes"]}
+
+    def test_new_project_has_never_been_saved(self):
+        project = Project.objects.get(pk=self.create_project())
+
+        self.assertIsNone(project.saved_at)
+        self.assertIsNone(project.saved_by)
+        self.assertEqual(project.preview, {})
+
+    def test_save_records_time_saver_and_preview(self):
+        project_id = self.create_project()
+
+        self.save_project(project_id, self.MARKDOWN, self.NODES)
+
+        project = Project.objects.get(pk=project_id)
+        self.assertIsNotNone(project.saved_at)
+        self.assertEqual(project.saved_by, self.member)
+        self.assertTrue(project.preview["nodes"][0]["summary"].startswith("Narrator · 1\u00a0line"))
+        self.assertEqual(project.preview["edges"], [
+            {"source": "Node_1", "target": "Node_2", "kind": "choice", "mid": False, "loop": False},
+        ])
+        self.assertEqual(
+            self.preview_positions(project_id), {"Node_1": (120, 300), "Node_2": (420, 300)}
+        )
+
+    def test_position_only_save_updates_time_and_keeps_unsent_positions(self):
+        project_id = self.create_project()
+        self.save_project(project_id, self.MARKDOWN, self.NODES)
+        first = Project.objects.get(pk=project_id)
+        writer = get_user_model().objects.create_user(email="w@example.com", display_name="W")
+        TeamMembership.objects.create(team=self.team, user=writer)
+        self.client.force_authenticate(writer)
+
+        self.save_project(
+            project_id, self.MARKDOWN, [{"id": "Node_2", "position": {"x": 900, "y": 10}}],
+            base_revision=2,
+        )
+
+        project = Project.objects.get(pk=project_id)
+        self.assertEqual(project.head_commit_sha, first.head_commit_sha)
+        self.assertGreater(project.saved_at, first.saved_at)
+        self.assertEqual(project.saved_by, writer)
+        self.assertEqual(
+            self.preview_positions(project_id), {"Node_1": (120, 300), "Node_2": (900, 10)}
+        )
+
+    def test_markdown_with_errors_keeps_the_old_preview(self):
+        project_id = self.create_project()
+        self.save_project(project_id, self.MARKDOWN, self.NODES)
+        first = Project.objects.get(pk=project_id)
+
+        response = self.save_project(
+            project_id, '# Node_1\n* "Go" -> Missing\n', self.NODES, base_revision=2
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        project = Project.objects.get(pk=project_id)
+        self.assertEqual(project.revision, 3)
+        self.assertNotEqual(project.head_commit_sha, first.head_commit_sha)
+        self.assertEqual(project.preview, first.preview)
+        self.assertGreater(project.saved_at, first.saved_at)
+
+    def test_stale_save_records_nothing(self):
+        project_id = self.create_project()
+        self.save_project(project_id, self.MARKDOWN, self.NODES)
+        first = Project.objects.get(pk=project_id)
+
+        response = self.save_project(project_id, "# Node_1\n", base_revision=1)
+
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        project = Project.objects.get(pk=project_id)
+        self.assertEqual(
+            (project.saved_at, project.preview), (first.saved_at, first.preview)
+        )
+
+
+class DeleteProjectTests(ProjectAPITestCase):
+    MARKDOWN = "# Node_1\nNarrator: Hello!\n"
+    NODES = [{"id": "Node_1", "position": {"x": 120, "y": 300}}]
+
+    def delete_project(self, project_id):
+        return self.client.delete(reverse("project-detail", args=[project_id]))
+
+    def saved_project(self):
+        project_id = self.create_project()
+        self.save_project(project_id, self.MARKDOWN, self.NODES)
+        return Project.objects.get(pk=project_id)
+
+    def test_member_deletes_rows_and_commits_the_removal(self):
+        project = self.saved_project()
+
+        with mock.patch.object(self.store, "delete", wraps=self.store.delete) as delete:
+            response = self.delete_project(project.pk)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json(), {"message": f"Project {project.pk} deleted."})
+        delete.assert_called_once_with(
+            project.github_path,
+            'docs(dialogue): delete "Act 1 Dialogue" by Designer',
+            author={"name": "Designer", "email": f"user-{self.member.pk}@dialogue.invalid"},
+        )
+        self.assertFalse(Project.objects.filter(pk=project.pk).exists())
+        self.assertFalse(NodePosition.objects.filter(project_id=project.pk).exists())
+        self.assertEqual(self.open_project(project.pk).status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_save_after_delete_returns_404(self):
+        project = self.saved_project()
+        self.delete_project(project.pk)
+
+        response = self.save_project(project.pk, "# Node_1\n", base_revision=2)
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertFalse(Project.objects.filter(pk=project.pk).exists())
+
+    def test_save_that_finds_the_project_gone_under_the_lock_returns_404(self):
+        project = self.saved_project()
+
+        with mock.patch(
+            "projects.views.save_project", side_effect=Project.DoesNotExist
+        ):
+            response = self.save_project(project.pk, "# Node_1\n", base_revision=2)
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_never_saved_project_is_deleted_without_a_commit(self):
+        project_id = self.create_project()
+
+        with mock.patch.object(self.store, "delete") as delete:
+            response = self.delete_project(project_id)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        delete.assert_not_called()
+        self.assertFalse(Project.objects.filter(pk=project_id).exists())
+
+    def test_store_failure_returns_503_and_deletes_nothing(self):
+        project = self.saved_project()
+
+        with (
+            mock.patch.object(self.store, "delete", side_effect=ContentStoreError("down")),
+            self.assertLogs("projects.views", "WARNING"),
+        ):
+            response = self.delete_project(project.pk)
+
+        self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertEqual(response.json(), CONTENT_UNAVAILABLE)
+        self.assertTrue(Project.objects.filter(pk=project.pk).exists())
+        self.assertEqual(NodePosition.objects.filter(project_id=project.pk).count(), 1)
+        self.assertEqual(self.open_project(project.pk).json()["markdown_source"], self.MARKDOWN)
+
+    def test_non_member_gets_403_and_nothing_changes(self):
+        project = self.saved_project()
+        self.client.force_authenticate(self.outsider)
+
+        with mock.patch.object(self.store, "delete") as delete:
+            response = self.delete_project(project.pk)
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        delete.assert_not_called()
+        self.assertTrue(Project.objects.filter(pk=project.pk).exists())
+
+    def test_member_removed_during_the_request_gets_403(self):
+        project = self.saved_project()
+
+        with mock.patch(
+            "projects.views.delete_project", side_effect=NotAMember
+        ):
+            response = self.delete_project(project.pk)
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_unknown_project_returns_404(self):
+        response = self.delete_project("00000000-0000-0000-0000-000000000000")
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_unauthenticated_request_returns_401(self):
+        project = self.saved_project()
+        self.client.force_authenticate(user=None)
+
+        response = self.delete_project(project.pk)
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertTrue(Project.objects.filter(pk=project.pk).exists())
+
+    def test_github_delete_keeps_earlier_commits(self):
+        github = FakeGitHub()
+        self.store = GitHubContentStore("team6/dialogue-content", "test-token")
+        with (
+            mock.patch("projects.storage.urlopen", side_effect=github),
+            mock.patch("projects.views.get_content_store", return_value=self.store),
+        ):
+            project = self.saved_project()
+            response = self.delete_project(project.pk)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        [body] = github.deletes()
+        self.assertEqual(body["message"], 'docs(dialogue): delete "Act 1 Dialogue" by Designer')
+        self.assertEqual(github.commits[project.head_commit_sha][1], self.MARKDOWN.encode())

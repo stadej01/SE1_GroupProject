@@ -4,7 +4,7 @@ import { ProjectRequestError } from "./api";
 import { projectErrorNotice } from "./errors";
 
 for (const [name, error, message, signIn] of [
-  ["conflict", new ProjectRequestError(409, "Refresh the page before saving", 9), "A newer version was saved (revision 9). Your text is still here. Copy your Markdown or load the latest version.", false],
+  ["conflict", new ProjectRequestError(409, "Refresh the page before saving", 9), "Version 9 was saved after you opened this project. Your text is still here. Copy your Markdown, then load the latest version.", false],
   ["signed out", new ProjectRequestError(401), "You are signed out. Your text is still here.", true],
   ["CSRF", new ProjectRequestError(403, "CSRF Failed: stale token"), "Security check failed. Copy your text, then reload.", false],
   ["membership", new ProjectRequestError(403, "Not a member"), "You no longer have access to this project. Your text is still here.", false],

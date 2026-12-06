@@ -1,0 +1,46 @@
+{% load ui %}
+<nav class="sidebar" aria-label="Workspace">
+  <div class="sidebar-top">
+    <div class="mobile-bar">
+      <a class="brand" href="{% url 'pages:home' %}"><svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="10" width="9" height="8" rx="2" fill="#0E1822"/><path d="M11 14 H15 M15 14 C18 14 18 7 22 7 M15 14 C18 14 18 21 22 21" stroke="#0E1822" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="23.5" cy="7" r="2.6" fill="#FF5A1F"/><circle cx="23.5" cy="21" r="2.6" fill="#0E1822"/></svg>Dialogue Scripting Tool</a>
+      <button id="sidebar-toggle" class="btn btn-sm" type="button" aria-controls="sidebar-panel" aria-expanded="true">Menu</button>
+    </div>
+    <a class="brand desktop-brand" href="{% url 'pages:home' %}"><svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="10" width="9" height="8" rx="2" fill="#0E1822"/><path d="M11 14 H15 M15 14 C18 14 18 7 22 7 M15 14 C18 14 18 21 22 21" stroke="#0E1822" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="23.5" cy="7" r="2.6" fill="#FF5A1F"/><circle cx="23.5" cy="21" r="2.6" fill="#0E1822"/></svg>Dialogue Scripting Tool</a>
+    <form class="sidebar-search" role="search" method="get" action="{% url 'pages:search' %}">
+      <label class="visually-hidden" for="project-search">Search projects</label>
+      <input id="project-search" class="input" type="search" name="q" value="{{ query }}" placeholder="Search projects" autocomplete="off">
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" stroke="#46566A" stroke-width="1.6" fill="none"/><path d="M11 11 L14 14" stroke="#46566A" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </form>
+  </div>
+  <div id="sidebar-panel" class="sidebar-body sidebar-collapsible">
+    <div class="sidebar-section">
+      <a class="nav-item" href="{% url 'pages:recent' %}"{% if section == "recent" %} aria-current="page"{% endif %}><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" stroke="#46566A" stroke-width="1.5" fill="none"/><path d="M8 4.6 V8 L10.4 9.6" stroke="#46566A" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>Recent</a>
+    </div>
+    <div class="sidebar-section sidebar-teams">
+      <div class="sidebar-heading"><h2 id="teams-heading">Teams</h2><button class="btn btn-ghost btn-sm btn-icon" type="button" data-dialog-open="new-team-dialog" id="new-team-button" aria-label="New team" title="New team"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2 V12 M2 7 H12" stroke="#0E1822" stroke-width="1.7" stroke-linecap="round"/></svg></button></div>
+      <ul class="nav-list" aria-labelledby="teams-heading" role="list">
+        {% for team in teams %}
+        <li>
+          <a class="nav-item nav-team" href="{% url 'pages:home' %}?team={{ team.pk }}" title="{{ team.name }}"{% if team.pk == current_team_id %} aria-current="true"{% endif %}>
+            <span class="team-avatar" style="background: {{ team.pk|team_color }}" aria-hidden="true">{{ team.name|initials }}</span>
+            <span class="truncate">{{ team.name }}</span>
+            <span class="count"><span class="visually-hidden">, </span>{{ team.project_count }}<span class="visually-hidden"> project{{ team.project_count|pluralize }}</span></span>
+          </a>
+        </li>
+        {% empty %}
+        <li class="card-meta nav-empty">No teams yet.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+    <div class="sidebar-account sidebar-collapsible">
+      <button id="account-button" class="account-trigger" type="button" data-menu aria-controls="account-menu" aria-label="Account: {{ user.display_name }}">
+        <span class="avatar" aria-hidden="true">{{ user.display_name|initials }}</span>
+        <span class="account-text"><strong class="truncate">{{ user.display_name }}</strong><span class="truncate">{{ user.email }}</span></span>
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5 L6 4.5 L9 7.5" stroke="#46566A" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+      </button>
+      <div id="account-menu" class="menu" role="menu" aria-label="Account" hidden>
+        <form method="post" action="{% url 'accounts:logout' %}" data-logout data-csrf-cookie="{% csrf_cookie_name %}">{% csrf_token %}<button class="menu-item" role="menuitem" type="submit">Log out</button></form>
+      </div>
+    </div>
+</nav>
