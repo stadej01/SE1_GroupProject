@@ -74,7 +74,7 @@ def _node(node, bindings):
     if "sequence" in node:
         built["sequence"] = [_sequence_item(item, bindings, node_id) for item in node["sequence"]]
     if "choices" in node:
-        built["choices"] = [_choice(choice, variables, node_id) for choice in node["choices"]]
+        built["choices"] = [_choice(choice, bindings, node_id) for choice in node["choices"]]
     if "sequence" in node:
         built["auto_jump"] = _auto_jumps(node["sequence"])
     return built
