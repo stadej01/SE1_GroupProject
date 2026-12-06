@@ -97,6 +97,7 @@ These files needed manual merging. Where both branches had solved the same probl
     - members are reached through the **Members** tab and added through the **Add members** dialog, by searching and picking a person;
     - "Copy sign-up link", "From your other teams" and "Already a member" are checked inside the dialog;
     - the team pre-selected in New project is checked in the custom Team dropdown.
+  - `us19.spec.ts` (node colours, merged from `development` after the redesign) got the same sign-up and New project fixes.
   - Wording follows the redesign: "Dialogue (required)", "Enter your email.", and the new conflict message.
   - Error messages for loading and signing out are checked in the editor's notice bar, where they now appear.
 
@@ -112,7 +113,7 @@ These come from the redesign's own README and are still open:
 
 - Backend: 441 tests, all passing (9 skipped).
 - Frontend: typecheck clean, 214 unit tests passing, build succeeds.
-- Browser tests: 83 passing (`npm run build`, then `npm run test:e2e`).
+- Browser tests: 87 passing, including the 4 US-19 tests (`npm run build`, then `npm run test:e2e`).
 - Backend tests run with `--settings=config.settings_auth_test`. The default settings leave out the teams app.
 
 ## Running it
