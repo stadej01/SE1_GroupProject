@@ -45,6 +45,13 @@ test("long text wraps to fit the gap between columns, and turned text swaps its 
   assert.equal(labelSize("jump").width < 50, true);
 });
 
+test("US-32: a condition takes its own line above a rule", () => {
+  const plain = labelSize("jump");
+  const conditional = labelSize("[if x] jump");
+  assert.equal(conditional.height, plain.height + 14.5 + 5);
+  assert.equal(labelSize("[if x]").height, plain.height);
+});
+
 test("text beside a vertical loop starts right of its line, clear of the nodes", () => {
   const flow = toFlow(graph, new Map(), true);
   const { boxes, spots, labels } = placed(true, false);

@@ -19,6 +19,7 @@
 .dlg-edge-label { position: absolute; pointer-events: all; font-size: 11px; padding: 2px 6px;
   background: #fff; border: 1px solid #e5e7eb; border-radius: 4px; color: #374151; }
 .react-flow__edge-text { font-size: 11px; }
+.dlg-edge-condition { display: block; font-weight: 700; padding-bottom: 2px; margin-bottom: 2px; border-bottom: 1px solid #9ca3af; }
 /* Sits above the React Flow attribution and clear of the zoom buttons on the left. */
 .dlg-legend { position: absolute; right: 12px; bottom: 24px; max-width: calc(100% - 76px); display: flex; flex-wrap: wrap;
   justify-content: flex-end; gap: 4px 12px; padding: 5px 9px; font-size: 11px;

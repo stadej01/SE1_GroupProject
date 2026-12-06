@@ -71,7 +71,7 @@ Every project belongs to a team, and every member of a team can open and save it
 - The last member cannot leave or be removed, even when two members try at the same moment.
 - People outside a team get `403` for its page and for any change to its members.
 
-Use `# Node_ID` for a node, `Speaker: text` for dialogue, `* "Choice" -> Node_ID` for a choice, and `<<jump: Node_ID>>` for a jump. Put `<!-- start: Node_ID -->` before the first heading to mark a starting node, and `<!-- end: Node_ID -->` before the first heading to mark a terminal node. A marked end node may have no outgoing choice or jump without producing a continuity warning. See [the merchant sample](fixtures/merchant.md) for a larger dialogue.
+Use `# Node_ID` for a node, `Speaker: text` for dialogue, `* "Choice" -> Node_ID` for a choice, and `<<jump: Node_ID>>` (or `jump: Node_ID`) for a jump. Put `[if condition]` before a choice's quoted text or before a jump to make it conditional, for example `* [if gold >= 50] "I'll buy it." -> Node_Buy` or `[if talk_count > 5] jump: Node_Annoyed`. The player picks choices; a jump is checked automatically at the point in the dialogue where it is written. Put `<!-- start: Node_ID -->` before the first heading to mark a starting node, and `<!-- end: Node_ID -->` before the first heading to mark a terminal node. A marked end node may have no outgoing choice or jump without producing a continuity warning.
 
 ### Changing the frontend
 
@@ -326,7 +326,6 @@ A stale save returns `409`. Failed storage reads or writes return `503`, as does
 
 The export (`GET` or `POST /api/v1/projects/<project_id>/export`) is a JSON file. Its first key is `schema_version`, currently `"1.0"`, so anyone reading the file can check compatibility before using it. The version is the constant `SCHEMA_VERSION` in [backend/dialogue_graph/compiler.py](backend/dialogue_graph/compiler.py). It never changes by itself: change it only when the shape of the export changes.
 
-The file has four top-level keys: `schema_version`, `snapshot_id`, `start_nodes`, and `nodes`. Each node has an `id`, `metadata`, `sequence` (dialogue lines, jumps, and `[set: ...]` mutations in written order), and `choices`. `condition` is `null` when a line has none. Every dialogue line and choice has a `line_id`: the tag the writer typed at the end of the line (`<!-- #line:dlg_001 -->`) when there is one, otherwise a generated ID made of `ln_` and 12 hex characters. A generated ID is a hash of the node ID, the speaker, the text, and how many identical lines came before it in the same node, so reordering or moving nodes never changes it. Editing a line's text or renaming its node does change it, so give a line a hand-typed tag if its key must never change. [backend/dialogue_graph/export_schema.py](backend/dialogue_graph/export_schema.py) lists every field and type.
 
 Before sending the file, the server checks the script (duplicate node IDs, missing jump or choice targets, blank choice text, missing starting nodes), then checks the finished JSON against that schema. If either check fails, no file is created and the server returns `422` with a timestamped error log. Each error that comes from a field includes its path in `field`, and the message names it too:
 
@@ -338,7 +337,7 @@ Before sending the file, the server checks the script (duplicate node IDs, missi
   "diagnostics": [
     {
       "severity": "error",
-      "message": "Target node Node_Missing does not exist in this document (field: nodes[0].choices[0].target).",
+      "message": "Target node Node_Missing does not exist in this document: the choice \"Go\" points to a missing node. Add '# Node_Missing' or change the target (field: nodes[0].choices[0].target).",
       "line": 4,
       "node_id": "Node_A",
       "field": "nodes[0].choices[0].target"

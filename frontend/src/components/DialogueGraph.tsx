@@ -34,6 +34,7 @@ import { PaintedText } from "../editor/PaintedText";
 import { graphBounds, labelSpots, placeLabels } from "../graph/labels";
 import { EdgeLabelContext } from "./edgeLabels";
 import { LabeledEdge } from "./LabeledEdge";
+import { ConditionText } from "./EdgeLabelText";
 import { LoopEdge } from "./LoopEdge";
 
 
@@ -252,7 +253,8 @@ export function DialogueGraph({
     if (hits.length && typeof label === "string") {
       const text = hits[0].text;
       const quote = analyzeLine(text).choice!;
-      const prefix = edge.data?.condition ? `[if ${edge.data.condition}] ` : "";
+      const condition = edge.data?.condition as string | null | undefined;
+      const prefix = condition ? <ConditionText condition={condition} /> : null;
       label = <>{prefix}<PaintedText text={text} hits={hits} current={current} from={quote.start} to={quote.end}/></>;
     }
     return { ...edge, label, data: { ...edge.data, labelClass: state + (hits.length ? " has-match" : !hovering && byNode.size ? " search-dim" : "") },

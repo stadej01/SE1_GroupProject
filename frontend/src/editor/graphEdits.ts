@@ -72,8 +72,8 @@ export function removeConnection(source: string, edge: GraphEdge): string {
       if (match && match[2] === (edge.label ?? "") && match[3] === edge.target &&
           (match[1] ?? null) === (edge.condition ?? null)) candidates.push(i);
     } else {
-      const match = /^(?:\[if\s+([^\]]+?)\]\s*)?<<jump:\s*(\w+)\s*>>\s*$/.exec(line);
-      if (match && match[2] === edge.target && (match[1] ?? null) === (edge.condition ?? null)) candidates.push(i);
+      const match = /^(?:\[if\s+([^\]]+?)\]\s*)?(?:<<jump:\s*(\w+)\s*>>|jump:\s*(\w+))\s*$/.exec(line);
+      if (match && (match[2] ?? match[3]) === edge.target && (match[1] ?? null) === (edge.condition ?? null)) candidates.push(i);
     }
   }
   if (!candidates.length) throw new Error(`Connection ${edge.source} → ${edge.target} was not found in the pending Markdown.`);
