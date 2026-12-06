@@ -44,6 +44,12 @@ export function patchNodeSource(markdown: string, node: GraphNode, fields: Recor
     if (!/^[a-z_][a-z_0-9]*$/.test(key)) throw new Error(`Invalid metadata field: ${key}`);
     if (/[\n\r]/.test(rawValue)) throw new Error(`Field ${key} must be one line.`);
     const value = rawValue.trim();
+
+    // US-19: Validate node color
+    if (key === "color" && !["blue", "red", "green", "purple"].includes(value)) {
+      throw new Error("Invalid color. Use blue, red, green, or purple.");
+    }
+
     if (value !== (metadata[key] ?? "")) changed.set(key, value);
   }
   for (const key of Object.keys(metadata)) {
