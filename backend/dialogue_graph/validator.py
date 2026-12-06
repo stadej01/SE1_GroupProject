@@ -1,6 +1,9 @@
-import re
-import json
 """Structural checks for the temporary parser. Expressions are not evaluated."""
+
+import json
+import re
+
+from .variables import index_variables, resolve_variable
 
 class GraphValidationError(ValueError):
     def __init__(self, diagnostics):
@@ -16,6 +19,7 @@ def _command(item):
 
 def validate_graph_integrity(ast):
     diagnostics = list(ast.get("diagnostics", []))
+    bindings = index_variables(ast.get("variables", []))
     # US-34: Validate variable initial values
     for variable in ast.get("variables", []):
         name = variable["name"]
@@ -73,20 +77,7 @@ def validate_graph_integrity(ast):
                     "message": "A choice must have nonblank text."})
             # US-34 AC5: Validate choice effect types
             for effect in choice.get("effects", []):
-                variable = None
-
-                # Find a matching global variable
-                for var in ast.get("variables", []):
-                    if var["name"] == effect["var"] and var["scope"] == "global":
-                        variable = var
-
-                # A matching local variable takes priority
-                for var in ast.get("variables", []):
-                    if (var["name"] == effect["var"]
-                        and var["scope"] == "local"
-                        and var.get("node_id") == node["id"]):
-                        variable = var
-
+                variable = resolve_variable(bindings, node["id"], effect["var"])
                 if variable is None:
                     diagnostics.append({
                         "severity": "error",

@@ -3,6 +3,7 @@ import { BaseEdge, EdgeLabelRenderer, Position, getBezierPath, type EdgeProps } 
 import { bezierPoint, labelMaxWidth } from "../graph/labels";
 import { EdgeLabelContext } from "./edgeLabels";
 import { EdgeLabelText } from "./EdgeLabelText";
+import { TraversalTrail } from "./TraversalTrail";
 
 export function LabeledEdge(props: EdgeProps) {
   const {
@@ -18,6 +19,7 @@ export function LabeledEdge(props: EdgeProps) {
   return (
     <>
       <BaseEdge id={id} path={path} style={style} markerEnd={markerEnd} interactionWidth={interactionWidth} />
+      {typeof data?.traversal === "number" && <TraversalTrail key={data.traversal} path={path} />}
       {label && (
         <EdgeLabelRenderer>
           <div
