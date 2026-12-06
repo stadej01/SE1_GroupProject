@@ -26,7 +26,7 @@ async function person(browser: Browser, baseURL: string | undefined, label: stri
   await page.goto("/accounts/register/");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Display name").fill(name);
-  await page.getByLabel("Password:", { exact: true }).fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByLabel("Password confirmation").fill(password);
   await page.getByRole("button", { name: "Create account", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your projects", exact: true })).toBeVisible();

@@ -23,7 +23,7 @@ async function register(page: Page, displayName: string) {
   await page.getByRole("link", { name: "Create an account" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Display name").fill(displayName);
-  await page.getByLabel("Password:", { exact: true }).fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByLabel("Password confirmation").fill(password);
   await page.getByRole("button", { name: "Create account", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your projects", exact: true })).toBeVisible();

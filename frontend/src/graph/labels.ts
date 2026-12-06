@@ -1,4 +1,4 @@
-import { loopClearance, loopPath, verticalLoopPath, type Box } from "./toFlow";
+import { loopClearance, loopPath, selfLoopObstacles, verticalLoopPath, type Box } from "./toFlow";
 
 export interface Point { x: number; y: number }
 
@@ -137,8 +137,10 @@ function handles(s: Box, t: Box, vertical: boolean): [number, number, number, nu
     : [s.x + s.width, s.y + s.height / 2, t.x, t.y + t.height / 2];
 }
 
-function loopCorners(all: Box[], link: LabelledLink, s: Box, t: Box, vertical: boolean) {
+function loopCorners(boxes: Box[], link: LabelledLink, s: Box, t: Box, vertical: boolean) {
   const [sx, sy, tx, ty] = handles(s, t, vertical);
+  // A node's loop back to itself clears only that node and close neighbours, so it follows the node when dragged.
+  const all = link.source === link.target ? selfLoopObstacles(boxes, s, vertical, link.lane) : boxes;
   return (vertical
     ? verticalLoopPath(all, sx, sy, tx, ty, link.lane)
     : loopPath(sx, sy, tx, ty, loopClearance(all, tx, sx, link.lane), link.lane)).points;

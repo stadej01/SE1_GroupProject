@@ -1,0 +1,18 @@
+{% extends "accounts/base.html" %}{% load ui %}
+{% block body %}
+<div class="auth-page">
+  <section class="auth-showcase" aria-labelledby="auth-statement">
+    <div class="auth-intro">
+      <a class="brand" href="{% url 'accounts:login' %}"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="10" width="9" height="8" rx="2" fill="#0E1822"/><path d="M11 14 H15 M15 14 C18 14 18 7 22 7 M15 14 C18 14 18 21 22 21" stroke="#0E1822" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="23.5" cy="7" r="2.6" fill="#FF5A1F"/><circle cx="23.5" cy="21" r="2.6" fill="#0E1822"/></svg>Dialogue Scripting Tool</a>
+      <p id="auth-statement" class="auth-statement">Write the scene.<br>Map every branch.</p>
+      <p class="auth-lead">This is the merchant sample, drawn by the same graph you edit. Drag a node to move it.</p>
+    </div>
+    <div id="showcase-graph" class="showcase-graph" role="group" aria-label="A sample dialogue graph: the merchant greets the player, who can buy a dagger, browse, or annoy the merchant; every path ends at the exit."></div>
+  </section>
+  <main class="auth-panel">
+    {% block form %}{% endblock %}
+  </main>
+</div>
+{% endblock %}
+{% block head %}{% vite_styles "src/showcase.tsx" %}{% endblock %}
+{% block scripts %}{% vite_script "src/showcase.tsx" %}{% endblock %}

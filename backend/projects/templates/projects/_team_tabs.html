@@ -1,0 +1,4 @@
+<nav class="team-tabs" aria-label="{{ team.name }}">
+  <a class="team-tab" href="{% url 'pages:home' %}?team={{ team.pk }}"{% if section == "projects" %} aria-current="page"{% endif %}>Projects<span class="tab-count"><span class="visually-hidden">, </span>{{ project_count }}</span></a>
+  <a class="team-tab" href="{% url 'teams:detail' team.pk %}"{% if section == "members" %} aria-current="page"{% endif %}>Members<span class="tab-count"><span class="visually-hidden">, </span>{{ member_count }}</span></a>
+</nav>

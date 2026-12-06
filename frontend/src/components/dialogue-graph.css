@@ -1,11 +1,17 @@
 .dlg-canvas { position: relative; width: 100%; height: 100%; font-family: "IBM Plex Sans", system-ui, sans-serif; }
 .dlg-node {
-  box-sizing: border-box; width: 100%; min-height: 100%; padding: 10px 12px;
-  background: #fff; border: 1px solid #d4d4d8; border-radius: 6px;
-  display: flex; flex-direction: column; gap: 6px; overflow: visible;
+  position: relative; box-sizing: border-box; width: 100%; min-height: 100%; padding: 10px 12px;
+  background: #fff; border: 1px solid #d4d4d8; border-radius: 8px;
+  display: flex; flex-direction: column; justify-content: center; gap: 3px; overflow: visible;
 }
-.dlg-node__id { min-width: 0; padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 13px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dlg-node__heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dlg-node__heading { display: flex; align-items: center; min-width: 0; }
+.dlg-node__id { min-width: 0; font-weight: 600; font-size: 15px; color: #0e1822; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* With a node in focus, the rest of the map steps back. */
+.react-flow__node.is-faded { opacity: .35; }
+.react-flow__edge.is-faded { opacity: .15; }
+.react-flow__edge.is-lit .react-flow__edge-path { stroke-width: 2.5; }
+.react-flow__node, .react-flow__edge { transition: opacity .12s ease; }
+@media (prefers-reduced-motion: reduce) { .react-flow__node, .react-flow__edge { transition: none; } }
 .dlg-node__markers { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .dlg-node__comments { flex: none; display: inline-flex; align-items: center; gap: 3px; color: #1e4f7a; background: #e4eef8; border-radius: 4px; padding: 1px 5px; font-size: 10px; font-weight: 600; }
 .dlg-node__comments-icon { width: 12px; height: 12px; flex: none; }

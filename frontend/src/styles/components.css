@@ -1,0 +1,158 @@
+/* Buttons, fields, messages, dialogs and menus shared by every page. */
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: var(--control-height); padding: 0 14px;
+  font-size: var(--text-body); font-weight: 600; line-height: 1;
+  color: var(--ink); background: var(--sheet);
+  border: 1px solid var(--field-edge); border-radius: var(--radius);
+  text-decoration: none; white-space: nowrap; cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.06s ease;
+}
+.btn:hover { color: var(--ink); background: var(--paper); border-color: var(--slate); }
+.btn:active { background: #dde4eb; transform: translateY(1px); }
+
+.btn-primary { background: var(--signal); border-color: var(--signal); }
+.btn-primary:hover { background: var(--signal-hover); border-color: var(--signal-hover); }
+.btn-primary:active { background: var(--signal-press); border-color: var(--signal-press); }
+
+.btn-dark { color: #fff; background: var(--ink); border-color: var(--ink); }
+.btn-dark:hover { color: #fff; background: var(--ink-2); border-color: var(--ink-2); }
+.btn-dark:active { background: #000; border-color: #000; }
+
+.btn-danger { color: #fff; background: var(--danger); border-color: var(--danger); }
+.btn-danger:hover { color: #fff; background: #9a1f18; border-color: #9a1f18; }
+.btn-danger:active { background: #861a14; border-color: #861a14; }
+
+.btn-danger-quiet { color: var(--danger); border-color: var(--danger); }
+.btn-danger-quiet:hover { color: var(--danger); background: var(--danger-tint); border-color: var(--danger); }
+
+.btn-ghost { background: transparent; border-color: transparent; }
+.btn-ghost:hover { background: var(--paper); border-color: transparent; }
+
+.btn-sm { height: 32px; padding: 0 10px; font-size: 14px; }
+.btn-lg { height: var(--control-height-lg); padding: 0 16px; }
+.btn-block { width: 100%; }
+.btn-icon { width: var(--control-height); padding: 0; }
+.btn-sm.btn-icon { width: 32px; }
+
+/* Disabled controls stay readable (4.5:1) and do not react to hover. */
+.btn:disabled, .btn[aria-disabled="true"],
+.btn:disabled:hover, .btn[aria-disabled="true"]:hover {
+  color: var(--disabled-ink); background: var(--disabled-bg); border-color: var(--disabled-bg);
+  cursor: not-allowed; transform: none; transition: none;
+}
+.btn-ghost:disabled, .btn-ghost:disabled:hover { background: transparent; border-color: transparent; }
+
+.btn[aria-busy="true"] { cursor: progress; }
+.btn[aria-busy="true"]::before {
+  content: ""; width: 14px; height: 14px; flex: none;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Fields: label above, help and error below, in the same place on every page. */
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field > label, .field-label { font-weight: 600; }
+.input {
+  width: 100%; height: var(--control-height-lg); padding: 0 12px;
+  color: var(--ink); background: var(--sheet);
+  border: 1px solid var(--field-edge); border-radius: var(--radius);
+}
+.input:hover { border-color: var(--slate); }
+.input[readonly] { color: var(--slate); background: var(--paper-2); border-color: var(--line); }
+textarea.input { height: auto; padding: 8px 12px; line-height: 1.45; resize: vertical; }
+select.input { padding-right: 8px; }
+input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--ink); cursor: pointer; }
+
+/* The app's own dropdown: a field-like button, with the native <select> kept hidden behind it. */
+.select { position: relative; display: block; min-width: 0; }
+.select-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+.select-button { display: flex; align-items: center; gap: 8px; text-align: left; cursor: pointer; }
+.select-button[aria-expanded="true"] { border-color: var(--ink); }
+.select-button:disabled { color: var(--disabled-ink); background: var(--paper-2); border-color: var(--line); cursor: not-allowed; }
+.select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-button.is-placeholder .select-value { color: var(--slate); }
+.select-chevron { flex: none; color: var(--slate); }
+/* Its list sits above everything, dialogs included, next to the field it belongs to. */
+.listbox { position: fixed; inset: auto; margin: 0; z-index: 60; max-width: min(480px, calc(100vw - 16px)); max-height: 280px; overflow-y: auto; list-style: none; color: var(--ink); }
+.listbox-option { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px; font-weight: 400; border-radius: var(--radius); cursor: pointer; }
+.listbox-option::before { content: ""; flex: none; width: 16px; }
+.listbox-option[aria-selected="true"] { font-weight: 600; }
+.listbox-option[aria-selected="true"]::before { content: "✓" / ""; }
+.listbox-option > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.listbox-option.is-active { background: var(--paper); }
+.listbox-option[aria-disabled="true"] { color: var(--muted); cursor: default; }
+.listbox-empty { padding: 8px 10px; font-size: var(--text-small); color: var(--slate); }
+.input[aria-invalid="true"] { border: 2px solid var(--danger); padding-left: 11px; }
+.field-help { margin: 0; font-size: var(--text-small); color: var(--slate); }
+.field-error { margin: 0; font-size: 14px; color: var(--danger); }
+.field-error:empty { display: none; }
+.errorlist { margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--danger); }
+
+.notice { margin: 0; padding: 12px 16px; border-radius: var(--radius); font-weight: 500; overflow-wrap: anywhere; }
+.notice-success { color: var(--success-ink); background: var(--success-tint); }
+.notice-error { color: var(--danger-ink); background: var(--danger-tint); }
+.notice-info { color: var(--ink-2); background: var(--paper); }
+.notices { display: flex; flex-direction: column; gap: 8px; }
+
+.avatar {
+  flex: none; width: 30px; height: 30px; border-radius: 50%;
+  display: grid; place-items: center;
+  font-size: 12px; font-weight: 600; color: var(--ink); background: var(--sky-tint);
+}
+.avatar-lg { width: 34px; height: 34px; }
+.team-avatar {
+  flex: none; width: 22px; height: 22px; border-radius: 6px;
+  display: grid; place-items: center;
+  font-size: 11px; font-weight: 600; color: #fff; background: var(--node-blue);
+}
+.team-avatar-lg { width: 36px; height: 36px; border-radius: 8px; font-size: 14px; }
+.badge {
+  flex: none; display: inline-flex; align-items: center;
+  padding: 1px 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; color: var(--ink-2); background: var(--paper);
+}
+
+/* Dialogs use <dialog>, so focus moves in, Esc closes, and focus returns to the trigger. */
+.dialog {
+  width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
+  padding: 0; overflow: auto;
+  color: var(--ink); background: var(--sheet);
+  border: 0; border-radius: var(--radius-dialog); box-shadow: var(--shadow-dialog);
+}
+.dialog-wide { width: min(560px, calc(100vw - 32px)); }
+.dialog::backdrop { background: var(--scrim); }
+.dialog-body { display: flex; flex-direction: column; gap: 18px; padding: 24px; }
+.dialog-head { display: flex; flex-direction: column; gap: 8px; }
+.dialog-head-center { align-items: center; text-align: center; }
+.dialog-title { margin: 0; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.dialog-head-center .dialog-title { font-size: 18px; }
+.dialog-text { margin: 0; line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
+.dialog-head-center .dialog-text { max-width: 340px; font-size: 14px; color: var(--slate); }
+.dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.dialog-actions-start { margin-right: auto; }
+.dialog-actions-stack { display: flex; flex-direction: column; gap: 8px; }
+.dialog-actions-stack .btn { width: 100%; height: var(--control-height-lg); border-radius: 8px; }
+
+.menu {
+  position: absolute; z-index: 40; min-width: 180px; padding: 6px;
+  display: flex; flex-direction: column;
+  background: var(--sheet); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow-overlay);
+}
+.menu[hidden] { display: none; }
+.menu-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 10px;
+  text-align: left; text-decoration: none; color: var(--ink);
+  background: transparent; border: 0; border-radius: var(--radius); cursor: pointer;
+}
+.menu-item:hover, .menu-item:focus-visible { color: var(--ink); background: var(--paper); }
+.menu-item:focus-visible { outline-offset: -2px; }
+.menu-item-danger, .menu-item-danger:hover { color: var(--danger); }
+/* Choices in a menu: a check marks the current one, in its own column. */
+.menu-item[role="menuitemradio"]::before { content: ""; flex: none; width: 16px; }
+.menu-item[role="menuitemradio"][aria-checked="true"]::before { content: "✓" / ""; font-weight: 600; }
+.menu-item[role="menuitemradio"][aria-checked="true"] { font-weight: 600; }
+.menu-note { margin: 0; padding: 6px 10px 8px; font-size: var(--text-small); color: var(--slate); overflow-wrap: anywhere; }
+.menu-sep { height: 1px; margin: 4px 6px; background: var(--line-soft); }

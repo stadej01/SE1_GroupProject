@@ -21,7 +21,7 @@ async function register(page: Page) {
   await page.getByRole("link", { name: "Create an account" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Display name").fill("Browser tester");
-  await page.getByLabel("Password:", { exact: true }).fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByLabel("Password confirmation").fill(password);
   await page.getByRole("button", { name: "Create account", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your projects", exact: true })).toBeVisible();
@@ -576,11 +576,11 @@ test("returns to the requested project after login and hides it from another acc
     expect(new URL(visitor.url()).searchParams.get("next")).toBe(new URL(project.url).pathname);
     await visitor.getByRole("button", { name: "Log in", exact: true }).click();
     await expect(visitor.locator("#email-error")).toHaveText("This field may not be blank.");
-    await visitor.getByLabel("Email:", { exact: true }).fill(account.email);
-    await visitor.getByLabel("Password:", { exact: true }).fill("not-the-password");
+    await visitor.getByLabel("Email", { exact: true }).fill(account.email);
+    await visitor.getByLabel("Password", { exact: true }).fill("not-the-password");
     await visitor.getByRole("button", { name: "Log in", exact: true }).click();
     await expect(visitor.getByRole("alert")).toHaveText("Invalid email or password.");
-    await visitor.getByLabel("Password:", { exact: true }).fill(account.password);
+    await visitor.getByLabel("Password", { exact: true }).fill(account.password);
     const loginResponse = visitor.waitForResponse(response =>
       new URL(response.url()).pathname === "/api/v1/auth/login" && response.request().method() === "POST");
     await visitor.getByRole("button", { name: "Log in", exact: true }).click();
@@ -617,8 +617,8 @@ test("a save after the sign-in cookie is gone asks to sign in and keeps the text
   const opened = context.waitForEvent("page");
   await page.getByRole("link", { name: "Sign in in a new tab", exact: true }).click();
   const login = await opened;
-  await login.getByLabel("Email:", { exact: true }).fill(account.email);
-  await login.getByLabel("Password:", { exact: true }).fill(account.password);
+  await login.getByLabel("Email", { exact: true }).fill(account.email);
+  await login.getByLabel("Password", { exact: true }).fill(account.password);
   await login.getByRole("button", { name: "Log in", exact: true }).click();
   await expectHome(login);
   await login.close();
@@ -763,8 +763,8 @@ test("leaving through the account menu can cancel or save an unapplied node edit
   await logout.click();
   await dialog.getByRole("button", { name: "Save and log out" }).click();
   await expect(page).toHaveURL(/accounts\/login/);
-  await page.getByLabel("Email:", {exact:true}).fill(user.email);
-  await page.getByLabel("Password:", {exact:true}).fill(user.password);
+  await page.getByLabel("Email", { exact: true }).fill(user.email);
+  await page.getByLabel("Password", { exact: true }).fill(user.password);
   await page.getByRole("button", {name:"Log in",exact:true}).click();
   await expectHome(page);
   await reopen(page, project.url);
@@ -781,8 +781,8 @@ test("discard and log out keeps the last saved version", async ({ page }) => {
   await page.getByRole("button", { name: "Log out", exact: true }).click();
   await page.getByRole("button", { name: "Discard and log out" }).click();
   await expect(page).toHaveURL(/accounts\/login/);
-  await page.getByLabel("Email:", { exact: true }).fill(user.email);
-  await page.getByLabel("Password:", { exact: true }).fill(user.password);
+  await page.getByLabel("Email", { exact: true }).fill(user.email);
+  await page.getByLabel("Password", { exact: true }).fill(user.password);
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expectHome(page);
   await reopen(page, url);

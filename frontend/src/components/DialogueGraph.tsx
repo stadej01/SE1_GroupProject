@@ -56,12 +56,10 @@ interface Props {
   vertical?: boolean;
   rotateLabels?: boolean;
 
-  onConnectNodes?: (
-    from: string,
-    to: string,
-    kind: "choice" | "jump",
-    label: string
-  ) => void;
+  /** Off for a decorative graph, such as the log-in page's sample: Tab skips its nodes and links. */
+  focusable?: boolean;
+  /** A dragged connection; the editor asks for its type and text in its own dialog. */
+  onRequestConnection?: (from: string, to: string) => void;
 
   onSelectEdge?: (edge: GraphEdge) => void;
   onPaneClick?: () => void;
@@ -199,7 +197,8 @@ export function DialogueGraph({
   onEditNode,
   vertical = false,
   rotateLabels = false,
-  onConnectNodes,
+  onRequestConnection,
+  focusable = true,
   onSelectEdge,
   onSelectionChange,
   onPaneClick,
@@ -228,37 +227,10 @@ export function DialogueGraph({
   // Create a new connection by dragging between node handles.
   const connect = useCallback(
     (connection: Connection) => {
-      if (
-        !connection.source ||
-        !connection.target ||
-        !onConnectNodes
-      ) {
-        return;
-      }
-
-      const kind = window.confirm(
-        "Player choice? OK = choice, Cancel = automatic jump"
-      )
-        ? "choice"
-        : "jump";
-
-      const label =
-        kind === "choice"
-          ? window.prompt("Choice text:", "Continue")
-          : "";
-
-      if (label === null || (kind === "choice" && !label.trim())) {
-        return;
-      }
-
-      onConnectNodes(
-        connection.source,
-        connection.target,
-        kind,
-        label ?? ""
-      );
+      if (!connection.source || !connection.target || !onRequestConnection) return;
+      onRequestConnection(connection.source, connection.target);
     },
-    [onConnectNodes]
+    [onRequestConnection]
   );
 
   const [hovering, setHovering] = useState<string | null>(null);
@@ -344,7 +316,9 @@ export function DialogueGraph({
         }
 
         nodesDraggable={!playtest}
-        nodesConnectable={Boolean(onConnectNodes)}
+        nodesConnectable={Boolean(onRequestConnection)}
+        nodesFocusable={focusable}
+        edgesFocusable={focusable}
         edgesReconnectable={false}
         deleteKeyCode={null}
 

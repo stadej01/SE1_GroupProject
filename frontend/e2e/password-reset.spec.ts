@@ -24,7 +24,7 @@ async function registerAndRequestReset(page: Page) {
   await page.getByRole("link", { name: "Create an account" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Display name").fill("Writer");
-  await page.getByLabel("Password:", { exact: true }).fill(original);
+  await page.getByLabel("Password", { exact: true }).fill(original);
   await page.getByLabel("Password confirmation").fill(original);
   await page.getByRole("button", { name: "Create account" }).click();
   await page.getByRole("button", { name: "Log out" }).click();
@@ -37,10 +37,10 @@ async function registerAndRequestReset(page: Page) {
 
 test("a malformed login email shows an error at the email field", async ({ page }) => {
   await page.goto("/accounts/login/");
-  const email = page.getByLabel("Email:", { exact: true });
+  const email = page.getByLabel("Email", { exact: true });
   for (const malformed of ["broken-address", "writer@", "writer@example"]) {
     await email.fill(malformed);
-    await page.getByLabel("Password:", { exact: true }).fill("Private-test-password");
+    await page.getByLabel("Password", { exact: true }).fill("Private-test-password");
     await page.getByRole("button", { name: "Log in", exact: true }).click();
     await expect(email).toHaveAttribute("aria-invalid", "true");
     await expect(page.locator("#email-error")).toHaveText("Enter an email address like name@example.com.");
@@ -53,8 +53,8 @@ test("a malformed login email shows an error at the email field", async ({ page 
 
 test("rejected login keeps the email and clears and focuses the password", async ({ page }) => {
   await page.goto("/accounts/login/");
-  const email = page.getByLabel("Email:", { exact: true });
-  const password = page.getByLabel("Password:", { exact: true });
+  const email = page.getByLabel("Email", { exact: true });
+  const password = page.getByLabel("Password", { exact: true });
   await email.fill("missing-writer@example.com");
   await password.fill("Wrong-password-41!");
   const eye = page.getByRole("button", { name: "Show password", exact: true });
@@ -71,7 +71,7 @@ test("rejected login keeps the email and clears and focuses the password", async
 test("login uses the same card and full-width action as password reset", async ({ page }) => {
   await page.goto("/accounts/login/");
   const login = page.getByRole("button", { name: "Log in", exact: true });
-  const password = page.getByLabel("Password:", { exact: true });
+  const password = page.getByLabel("Password", { exact: true });
   const [action, input, card] = await Promise.all([login.boundingBox(), password.boundingBox(), page.locator("main section").boundingBox()]);
   expect(action!.width).toBeCloseTo(input!.width, 0);
   const eye = page.getByRole("button", { name: "Show password", exact: true });
@@ -104,8 +104,8 @@ test("a writer corrects only the confirmation and signs in with the new password
   await expect(page.getByRole("heading", { name: "Password changed", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Log in" }).click();
   await expect(page.getByRole("status")).toHaveText("Password changed. Log in with the new one.");
-  await page.getByLabel("Email:", { exact: true }).fill(email);
-  await page.getByLabel("Password:", { exact: true }).fill(replacement);
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(replacement);
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your projects" })).toBeVisible();
   await page.goto(link);
@@ -129,8 +129,8 @@ test("two open reset forms produce one password change when submitted together",
     const winner = titles.indexOf("Password changed");
     const login = pages[winner];
     await login.getByRole("link", { name: "Log in" }).click();
-    await login.getByLabel("Email:", { exact: true }).fill(email);
-    await login.getByLabel("Password:", { exact: true }).fill(passwords[winner]);
+    await login.getByLabel("Email", { exact: true }).fill(email);
+    await login.getByLabel("Password", { exact: true }).fill(passwords[winner]);
     await login.getByRole("button", { name: "Log in", exact: true }).click();
     await expect(login.getByRole("heading", { name: "Your projects" })).toBeVisible();
   } finally {

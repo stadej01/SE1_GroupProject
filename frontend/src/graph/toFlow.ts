@@ -229,6 +229,39 @@ export function verticalLayout(boxes: Map<string, Box>): Map<string, { x: number
   return positions;
 }
 
+// Space a loop needs past its line for the label: up to two lines, centred on the line.
+const LOOP_LABEL_ROOM = 24;
+
+/**
+ * The boxes a node's loop back to itself must clear: the node, plus any node too close
+ * past it (below, or to the right when vertical) to fit the loop and its label, and so on
+ * outward. Other nodes are ignored, so the loop hugs its node and follows it when dragged.
+ */
+export function selfLoopObstacles<T extends Box>(boxes: Iterable<T>, own: T, vertical: boolean, lane = 0): T[] {
+  const room = LOOP_MARGIN + lane * LANE_STEP + LOOP_LABEL_ROOM;
+  const kept = [own];
+  const near = vertical ? own.x + own.width : own.y + own.height;
+  let edge = near;
+  const others = [...boxes].filter(box => box !== own);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const box of others) {
+      if (kept.includes(box)) continue;
+      const across = vertical
+        ? box.y <= own.y + own.height && box.y + box.height >= own.y
+        : box.x <= own.x + own.width && box.x + box.width >= own.x;
+      const start = vertical ? box.x : box.y;
+      const end = vertical ? box.x + box.width : box.y + box.height;
+      if (across && start < edge + room && end > near) {
+        kept.push(box);
+        edge = Math.max(edge, end);
+        grew = true;
+      }
+    }
+  }
+  return kept;
+}
+
 /** Lowest y a loop must pass to avoid nodes in the horizontal span. */
 export function loopClearance(
   boxes: Iterable<Box>,
