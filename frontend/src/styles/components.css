@@ -141,7 +141,7 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var
   display: flex; flex-direction: column;
   background: var(--sheet); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow-overlay);
 }
-.menu[hidden] { display: none; }
+.btn[hidden], .menu[hidden] { display: none; }
 .menu-item {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 10px;
   text-align: left; text-decoration: none; color: var(--ink);

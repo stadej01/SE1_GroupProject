@@ -27,7 +27,8 @@ async function registerAndRequestReset(page: Page) {
   await page.getByLabel("Password", { exact: true }).fill(original);
   await page.getByLabel("Password confirmation").fill(original);
   await page.getByRole("button", { name: "Create account" }).click();
-  await page.getByRole("button", { name: "Log out" }).click();
+  await page.getByRole("button", { name: /^Account:/ }).click();
+  await page.getByRole("menuitem", { name: "Log out" }).click();
   await page.getByRole("link", { name: "Forgot password?" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Send reset link" }).click();
@@ -107,7 +108,7 @@ test("a writer corrects only the confirmation and signs in with the new password
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(replacement);
   await page.getByRole("button", { name: "Log in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your projects" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
   await page.goto(link);
   await expect(page.getByRole("heading", { name: "This link has expired" })).toBeVisible();
 });
@@ -132,7 +133,7 @@ test("two open reset forms produce one password change when submitted together",
     await login.getByLabel("Email", { exact: true }).fill(email);
     await login.getByLabel("Password", { exact: true }).fill(passwords[winner]);
     await login.getByRole("button", { name: "Log in", exact: true }).click();
-    await expect(login.getByRole("heading", { name: "Your projects" })).toBeVisible();
+    await expect(login.getByRole("navigation", { name: "Workspace" })).toBeVisible();
   } finally {
     await other.close();
   }

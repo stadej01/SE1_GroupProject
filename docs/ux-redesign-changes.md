@@ -86,7 +86,19 @@ These files needed manual merging. Where both branches had solved the same probl
 ## Other changes made during integration
 
 - **A node's loop to itself follows the node when dragged.** Before, a node's loop back to itself (such as "Keep browsing." on `Node_Browse_Shop`) was routed under every node in its column. Dragging the node up or down left the loop and its label behind. Now it clears only its own node and any neighbor too close to fit the loop and its label (`selfLoopObstacles` in `graph/toFlow.ts`, used by `LoopEdge.tsx` and `graph/labels.ts`). The auto layout looks the same; once a node is dragged clear, its loop hugs it and moves with it. A unit test covers this in `graph/toFlow.test.ts`. Loops between two different nodes still route around everything in their span.
-- **Browser-test selectors:** the redesigned forms label their fields "Email" and "Password", without colons. The browser tests looked for "Email:" and "Password:" and timed out at sign-up, so the selectors were updated.
+- **Hidden buttons stay hidden.** The redesign's `.btn` style sets `display: inline-flex`, which overrode the `hidden` attribute. After a member lost access to a project, **Load latest version** still showed even though it could not work. `components.css` now hides `.btn[hidden]`.
+- **Login returns 204 again.** The bundled login script now sends `Prefer: return=minimal`, as `development`'s inline script did, so a successful login gets an empty 204 response.
+- **Browser tests updated for the new pages.** No test was removed; each one checks the same behavior through the new markup.
+  - Field labels are "Email" and "Password", without colons.
+  - After sign-up, the tests check for the **Workspace** sidebar instead of the old "Your projects" heading. They open the **New project** dialog before filling in the name.
+  - Log out is in the **Account** menu.
+  - `team.spec.ts` was rewritten for the new team pages:
+    - teams are created in the **New team** dialog and opened from the sidebar;
+    - members are reached through the **Members** tab and added through the **Add members** dialog, by searching and picking a person;
+    - "Copy sign-up link", "From your other teams" and "Already a member" are checked inside the dialog;
+    - the team pre-selected in New project is checked in the custom Team dropdown.
+  - Wording follows the redesign: "Dialogue (required)", "Enter your email.", and the new conflict message.
+  - Error messages for loading and signing out are checked in the editor's notice bar, where they now appear.
 
 ## Known gaps
 
@@ -99,8 +111,9 @@ These come from the redesign's own README and are still open:
 ## Test results
 
 - Backend: 441 tests, all passing (9 skipped).
-- Frontend: typecheck clean, 213 unit tests passing, build succeeds.
-- Browser tests: see below.
+- Frontend: typecheck clean, 214 unit tests passing, build succeeds.
+- Browser tests: 83 passing (`npm run build`, then `npm run test:e2e`).
+- Backend tests run with `--settings=config.settings_auth_test`. The default settings leave out the teams app.
 
 ## Running it
 

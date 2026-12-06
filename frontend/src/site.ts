@@ -473,6 +473,8 @@ function mountLoginForm() {
           headers: {
             "Content-Type": "application/json",
             Accept: "application/json",
+            // The page needs only the cookie, so the API sends no token back (204).
+            Prefer: "return=minimal",
             // Read the cookie when sending, because a login in another tab starts a new CSRF token.
             "X-CSRFToken": readCsrfToken(document.cookie, form.dataset.csrfCookie!)
               || (form.elements.namedItem("csrfmiddlewaretoken") as HTMLInputElement).value,
