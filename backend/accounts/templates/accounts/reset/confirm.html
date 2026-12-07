@@ -1,0 +1,20 @@
+{% extends "accounts/reset/base.html" %}
+{% block title %}{% if validlink %}Set a new password{% else %}This link has expired{% endif %} · Dialogue editor{% endblock %}
+{% block card %}
+  {% if validlink %}
+    {% include "accounts/reset/icon.html" with name="lock" only %}
+    <h1 id="reset-title">Set a new password</h1>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% include "accounts/reset/password_field.html" with field=form.new_password1 label="New password" toggle_label="new password" hint="At least 8 characters, not only numbers." only %}
+      {% include "accounts/reset/password_field.html" with field=form.new_password2 label="Confirm new password" toggle_label="password confirmation" confirmation=True only %}
+      <button class="reset-action primary" type="submit" data-busy="Saving…">Save new password</button>
+    </form>
+  {% else %}
+    {% include "accounts/reset/icon.html" with name="expired" only %}
+    <h1 id="reset-title">This link has expired</h1>
+    <p class="reset-intro">A reset link works once, for one hour. Request a new one to continue.</p>
+    <a class="reset-action primary" href="{% url 'accounts:password_reset' %}">Request a new link</a>
+  {% endif %}
+{% endblock %}
+{% block footer %}{% if not validlink %}{{ block.super }}{% endif %}{% endblock %}

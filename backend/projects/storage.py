@@ -43,12 +43,22 @@ class InMemoryContentStore:
             raise ContentStoreError(f"No saved version {sha} of {path}.")
         return stored[1]
 
+    def delete(self, path, message, author=None):
+        """Forget every version of the path. Returns None when nothing was stored."""
+        versions = {sha: v for sha, v in self._versions.items() if v[0] != path}
+        if len(versions) == len(self._versions):
+            return None
+        self._versions = versions
+        seed = f"{path}\ndelete\n{message}"
+        return hashlib.sha1(seed.encode()).hexdigest()
+
 
 class GitHubContentStore:
     """Keeps each project's Markdown as a file in a private GitHub repository.
 
     ``write`` commits the file to the configured branch and returns the
-    commit's SHA, and ``read`` returns the file as it was in that commit.
+    commit's SHA, ``read`` returns the file as it was in that commit, and
+    ``delete`` commits the file's removal; earlier commits keep it.
     Writes to one branch run one at a time, because concurrent commits to a
     branch conflict: a PostgreSQL advisory lock covers every backend that
     shares the database, and a process lock covers threads on other databases.
@@ -76,6 +86,20 @@ class GitHubContentStore:
             if current is not None:
                 body["sha"] = json.loads(current)["sha"]
             result = self._request("PUT", path, body=body)
+        return json.loads(result)["commit"]["sha"]
+
+    def delete(self, path, message, author=None):
+        """Commit the file's removal. Returns the commit SHA, or None when the file is gone."""
+        body = {"message": message, "branch": self.branch}
+        if author is not None:
+            body["author"] = author
+        self._lock_branch_until_transaction_ends()
+        with self._write_lock:
+            current = self._request("GET", path, ref=self.branch, missing_ok=True)
+            if current is None:
+                return None
+            body["sha"] = json.loads(current)["sha"]
+            result = self._request("DELETE", path, body=body)
         return json.loads(result)["commit"]["sha"]
 
     def read(self, path, sha):

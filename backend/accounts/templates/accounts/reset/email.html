@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<body style="font:15px/1.6 Arial,sans-serif;color:#202c39">
+  <p>Hi {{ user.display_name }},</p>
+  <p>We got a request to reset the password for your Dialogue editor account.</p>
+  {% url 'accounts:password_reset_confirm' uidb64=uid token=token as reset_path %}
+  <p><a style="display:inline-block;padding:9px 16px;border-radius:6px;background:#245c9a;color:white;font-weight:600" href="{{ protocol }}://{{ domain }}{{ reset_path }}">Reset password</a></p>
+  <p>This link works for one hour and can be used once. If the button doesn't work, copy this address into your browser:<br>
+  <a href="{{ protocol }}://{{ domain }}{{ reset_path }}">{{ protocol }}://{{ domain }}{{ reset_path }}</a></p>
+  <p>If you didn't ask for this, ignore this email. Your password stays the same.</p>
+</body>
+</html>

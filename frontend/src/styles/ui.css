@@ -1,0 +1,19 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "../components/ui";
+@source "../editor/PlaytestPanel.tsx";
+@import "tw-animate-css";
+/* Mapped onto the redesign's tokens (styles/tokens.css) so these components match the rest of the app. */
+@theme inline {
+  --color-primary: var(--ink);
+  --color-primary-foreground: #fff;
+  --color-background: var(--sheet);
+  --color-foreground: var(--ink);
+  --color-muted: var(--paper);
+  --color-muted-foreground: var(--slate);
+  --color-accent: var(--paper-2);
+  --color-accent-foreground: var(--ink-2);
+  --color-input: var(--field-edge);
+  --color-ring: var(--ink);
+}

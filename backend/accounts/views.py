@@ -50,7 +50,7 @@ class LoginView(APIView):
 
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)  
+        serializer.is_valid(raise_exception=True)
         user = authenticate(
             request,
             email=serializer.validated_data["email"],
@@ -61,6 +61,16 @@ class LoginView(APIView):
                 {"detail": "Invalid email or password."},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
+        cookie_login = has_valid_csrf_token(request)
+        if request.headers.get("Prefer") == "return=minimal":
+            if not cookie_login:
+                return Response(
+                    {"detail": "Refresh the page and log in again."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            response = Response(status=status.HTTP_204_NO_CONTENT)
+            return set_token_cookie(request, response, create_token(user))
+
         token = create_token(user)
         response = Response(
             {
@@ -73,8 +83,7 @@ class LoginView(APIView):
                 "teams": teams_dashboard(user),
             }
         )
-        # Only our login page sends the CSRF token. Scripts get the token without a cookie.
-        if has_valid_csrf_token(request):
+        if cookie_login:
             set_token_cookie(request, response, token)
         return response
 
@@ -98,6 +107,7 @@ def login_page(request):
         return redirect("pages:home")
     return render(request, "accounts/login.html", {
         "next": safe_next(request), "csrf_cookie_name": settings.CSRF_COOKIE_NAME,
+        "password_just_reset": request.session.pop("password_just_reset", False),
     })
 
 

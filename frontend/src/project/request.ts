@@ -1,3 +1,4 @@
+import type { PlaytestData } from "../editor/playtest";
 import type { Diagnostic, DialogueGraph } from "../graph/contract";
 
 // A stalled sync/open request must not leave the editor permanently showing
@@ -11,6 +12,7 @@ export interface Reply {
   status: number;
   detail?: string;
   graph?: DialogueGraph;
+  playtest?: PlaytestData;
   diagnostics?: Diagnostic[];
   revision?: number;
   continuity_status?: "clean" | "issues";

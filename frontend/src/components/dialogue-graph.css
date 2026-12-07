@@ -1,11 +1,17 @@
 .dlg-canvas { position: relative; width: 100%; height: 100%; font-family: "IBM Plex Sans", system-ui, sans-serif; }
 .dlg-node {
-  box-sizing: border-box; width: 100%; min-height: 100%; padding: 10px 12px;
-  background: #fff; border: 1px solid #d4d4d8; border-radius: 6px;
-  display: flex; flex-direction: column; gap: 6px; overflow: visible;
+  position: relative; box-sizing: border-box; width: 100%; min-height: 100%; padding: 10px 12px;
+  background: #fff; border: 1px solid #d4d4d8; border-radius: 8px;
+  display: flex; flex-direction: column; justify-content: center; gap: 3px; overflow: visible;
 }
-.dlg-node__id { min-width: 0; padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 13px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dlg-node__heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dlg-node__heading { display: flex; align-items: center; min-width: 0; }
+.dlg-node__id { min-width: 0; font-weight: 600; font-size: 15px; color: #0e1822; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* With a node in focus, the rest of the map steps back. */
+.react-flow__node.is-faded { opacity: .35; }
+.react-flow__edge.is-faded { opacity: .15; }
+.react-flow__edge.is-lit .react-flow__edge-path { stroke-width: 2.5; }
+.react-flow__node, .react-flow__edge { transition: opacity .12s ease; }
+@media (prefers-reduced-motion: reduce) { .react-flow__node, .react-flow__edge { transition: none; } }
 .dlg-node__markers { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .dlg-node__comments { flex: none; display: inline-flex; align-items: center; gap: 3px; color: #1e4f7a; background: #e4eef8; border-radius: 4px; padding: 1px 5px; font-size: 10px; font-weight: 600; }
 .dlg-node__comments-icon { width: 12px; height: 12px; flex: none; }
@@ -19,6 +25,7 @@
 .dlg-edge-label { position: absolute; pointer-events: all; font-size: 11px; padding: 2px 6px;
   background: #fff; border: 1px solid #e5e7eb; border-radius: 4px; color: #374151; }
 .react-flow__edge-text { font-size: 11px; }
+.dlg-edge-condition { display: block; font-weight: 700; padding-bottom: 2px; margin-bottom: 2px; border-bottom: 1px solid #9ca3af; }
 /* Sits above the React Flow attribution and clear of the zoom buttons on the left. */
 .dlg-legend { position: absolute; right: 12px; bottom: 24px; max-width: calc(100% - 76px); display: flex; flex-wrap: wrap;
   justify-content: flex-end; gap: 4px 12px; padding: 5px 9px; font-size: 11px;
@@ -26,3 +33,36 @@
 .dlg-legend__item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .dlg-diagnostics { position: absolute; left: 12px; top: 12px; margin: 0; padding: 8px 12px 8px 28px;
   max-width: min(420px, calc(100% - 24px)); font-size: 12px; color: #b23a48; background: #fff; border: 1px solid #f1c4c9; border-radius: 6px; }
+
+#editor .dlg-node.play-current {
+  border-color: #245c9a;
+  box-shadow: 0 0 0 2px #245c9a, 0 0 0 7px rgb(36 92 154 / 16%), 0 6px 16px rgb(32 44 57 / 14%);
+}
+#editor .dlg-node.play-visited { background: #eef4fa; box-shadow: 0 0 0 1px #9eb7cf; }
+.dlg-node__play-flags {
+  position: absolute; left: -3px; right: 0; bottom: calc(100% + 4px);
+  display: flex; gap: 5px; align-items: center; pointer-events: none; white-space: nowrap;
+}
+.dlg-node__play-flags .dlg-node__start { position: static; }
+.dlg-node__current-flag, .dlg-node__visited-flag { display: inline-flex; align-items: center; gap: 3px; }
+.dlg-node__current-flag {
+  height: 16px; padding: 0 7px 0 5px; border-radius: 3px; background: #245c9a; color: #fff;
+  font-size: 9px; font-weight: 700; letter-spacing: .5px;
+}
+.dlg-node__current-flag svg { width: 8px; height: 8px; fill: currentColor; }
+.dlg-node__visited-flag { margin-left: auto; color: #1d4c80; font-size: 9.5px; line-height: 14px; font-weight: 650; }
+.dlg-node__visited-flag svg { width: 11px; height: 11px; }
+.dlg-legend__current { width: 13px; height: 10px; border: 2px solid #245c9a; border-radius: 3px; }
+.dlg-legend__path { width: 20px; border-top: 3px solid #245c9a; }
+.dlg-play-trail {
+  fill: none; stroke: #74adf0; stroke-width: 5; stroke-linecap: round; stroke-dasharray: .06 1.1;
+  pointer-events: none; animation: dlg-traverse 700ms ease-out both;
+}
+@keyframes dlg-traverse {
+  from { opacity: 1; stroke-dashoffset: .06; }
+  75% { opacity: 1; }
+  to { opacity: 0; stroke-dashoffset: -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dlg-play-trail { display: none; animation: none; }
+}

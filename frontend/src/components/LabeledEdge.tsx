@@ -2,6 +2,8 @@ import { useContext } from "react";
 import { BaseEdge, EdgeLabelRenderer, Position, getBezierPath, type EdgeProps } from "@xyflow/react";
 import { bezierPoint, labelMaxWidth } from "../graph/labels";
 import { EdgeLabelContext } from "./edgeLabels";
+import { EdgeLabelText } from "./EdgeLabelText";
+import { TraversalTrail } from "./TraversalTrail";
 
 export function LabeledEdge(props: EdgeProps) {
   const {
@@ -17,6 +19,7 @@ export function LabeledEdge(props: EdgeProps) {
   return (
     <>
       <BaseEdge id={id} path={path} style={style} markerEnd={markerEnd} interactionWidth={interactionWidth} />
+      {typeof data?.traversal === "number" && <TraversalTrail key={data.traversal} path={path} />}
       {label && (
         <EdgeLabelRenderer>
           <div
@@ -27,7 +30,7 @@ export function LabeledEdge(props: EdgeProps) {
               transform: `translate(-50%, -50%) translate(${point.x}px, ${point.y}px)${rotated ? " rotate(-90deg)" : ""}`,
             }}
           >
-            {label}
+            <EdgeLabelText label={label} condition={(data as { condition?: string | null } | undefined)?.condition} />
           </div>
         </EdgeLabelRenderer>
       )}

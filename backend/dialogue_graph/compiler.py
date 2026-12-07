@@ -4,13 +4,16 @@ The export holds narrative data only. Editor data such as source line numbers,
 node positions, and review comments is left out.
 """
 
-import json
+import hashlib
 from datetime import datetime, timezone
 
-from .export_schema import CHOICE_FIELDS, SEQUENCE_ITEMS, validate_export
+from .export_schema import AUTO_JUMP_FIELDS, CHOICE_FIELDS, SEQUENCE_ITEMS, validate_export
 from .validator import GraphValidationError, validate_graph_integrity
+from .variables import index_variables, initial_value, resolve_variable
 
 SCHEMA_VERSION = "1.0"
+LINE_ID_PREFIX = "ln_"
+LINE_ID_LENGTH = 12
 
 
 def _pick(source, keys):
@@ -18,58 +21,34 @@ def _pick(source, keys):
     return {key: source[key] for key in keys if key in source}
 
 
-def _sequence_item(item, variables, node_id):
+def _sequence_item(item, bindings, node_id):
     """Copy one dialogue line, jump, or mutation without its editor-only line number."""
     kind = item.get("type")
     fields = SEQUENCE_ITEMS.get(kind, {}) if isinstance(kind, str) else {}
     result = _pick(item, ("type", *fields))
     if kind == "mutation" and "var" in item:
-        scope = None
-
-        for variable in variables:
-            if variable["name"] != item["var"]:
-                continue
-
-            if variable["scope"] == "global":
-                scope = "global"
-
-            if variable["scope"] == "local" and variable.get("node_id") == node_id:
-                scope = "local"
-                break
-
-        if scope is not None:
-            result["scope"] = scope
+        variable = resolve_variable(bindings, node_id, item["var"])
+        if variable is not None:
+            result["scope"] = variable["scope"]
 
     return result
 
 
-def _choice(choice, variables, node_id):
+def _choice(choice, bindings, node_id):
     result = _pick(choice, CHOICE_FIELDS)
 
     effects = []
 
     for effect in choice.get("effects", []):
-        scope = None
-
-        for variable in variables:
-            if variable["name"] != effect["var"]:
-                continue
-
-            if variable["scope"] == "global":
-                scope = "global"
-
-            if variable["scope"] == "local" and variable.get("node_id") == node_id:
-                scope = "local"
-                break
-
+        variable = resolve_variable(bindings, node_id, effect["var"])
         exported_effect = {
             "var": effect["var"],
             "op": effect["op"],
             "value": int(effect["value"])
         }
 
-        if scope is not None:
-            exported_effect["scope"] = scope
+        if variable is not None:
+            exported_effect["scope"] = variable["scope"]
 
         effects.append(exported_effect)
 
@@ -80,40 +59,76 @@ def _choice(choice, variables, node_id):
 
 
 def _variable(variable):
-    raw = variable["initial_value"]
-
-    if variable["type"] == "boolean":
-        value = raw.lower() == "true"
-    elif variable["type"] == "integer":
-        value = int(raw)
-    elif variable["type"] == "string":
-        value = json.loads(raw)
-    else:
-        value = raw
-
-    result = {
-        "name": variable["name"],
-        "type": variable["type"],
-        "scope": variable["scope"],
-        "initial_value": value
-    }
-
+    result = _pick(variable, ("name", "type", "scope"))
+    result["initial_value"] = initial_value(variable)
     if variable["scope"] == "local":
         result["node_id"] = variable["node_id"]
-
     return result
 
 
-def _node(node, variables):
+def _node(node, bindings):
     node_id = node.get("id")
     built = _pick(node, ("id", "metadata"))
     if isinstance(built.get("metadata"), dict):
         built["metadata"] = dict(built["metadata"])
     if "sequence" in node:
-        built["sequence"] = [_sequence_item(item, variables, node_id) for item in node["sequence"]]
+        built["sequence"] = [_sequence_item(item, bindings, node_id) for item in node["sequence"]]
     if "choices" in node:
-        built["choices"] = [_choice(choice, variables, node_id) for choice in node["choices"]]
+        built["choices"] = [_choice(choice, bindings, node_id) for choice in node["choices"]]
+    if "sequence" in node:
+        built["auto_jump"] = _auto_jumps(node["sequence"])
     return built
+
+
+def _auto_jumps(sequence):
+    return [
+        {**_pick(item, AUTO_JUMP_FIELDS), "sequence_index": index}
+        for index, item in enumerate(sequence)
+        if isinstance(item, dict) and item.get("type") == "jump"
+    ]
+
+
+def _line_hash(parts):
+    """Deterministic ID from the parts; surrogatepass keeps odd text from crashing."""
+    raw = "\x1f".join(parts).encode("utf-8", "surrogatepass")
+    return LINE_ID_PREFIX + hashlib.sha256(raw).hexdigest()[:LINE_ID_LENGTH]
+
+
+def _assign_line_ids(nodes):
+    """US-24: give each dialogue line and choice without a line_id a stable hash ID.
+
+    The hash uses the node ID, kind, speaker, text and how many identical lines
+    came before it in the same node. Position in the file and on the canvas are
+    not used, so reordering or moving nodes never changes an ID. IDs the writer
+    typed by hand are kept as they are.
+    """
+    used = {
+        item["line_id"]
+        for node in nodes
+        for item in (*node.get("sequence", []), *node.get("choices", []))
+        if isinstance(item.get("line_id"), str)
+    }
+    for node in nodes:
+        repeats = {}
+        lines = [("dialogue", item) for item in node.get("sequence", [])
+                 if item.get("type") == "dialogue"]
+        lines += [("choice", item) for item in node.get("choices", [])]
+        for kind, item in lines:
+            speaker = str(item.get("speaker", ""))
+            text = str(item.get("text"))
+            key = (kind, speaker, text)
+            occurrence = repeats.get(key, 0)
+            repeats[key] = occurrence + 1
+            if "line_id" not in item or item["line_id"] is not None:
+                continue
+            parts = [kind, str(node.get("id")), speaker, text, str(occurrence)]
+            candidate = _line_hash(parts)
+            attempt = 0
+            while candidate in used:
+                attempt += 1
+                candidate = _line_hash([*parts, f"collision-{attempt}"])
+            used.add(candidate)
+            item["line_id"] = candidate
 
 
 def _schema_diagnostic(ast, issue):
@@ -156,11 +171,14 @@ def compile_to_json(ast):
         raise GraphValidationError([_name_field(item) for item in diagnostics])
 
     variables = ast.get("variables", [])
+    bindings = index_variables(variables)
+    nodes = [_node(node, bindings) for node in ast["nodes"]]
+    _assign_line_ids(nodes)
     export = {
         "schema_version": SCHEMA_VERSION,
         **_pick(ast, ("snapshot_id",)),
         "start_nodes": list(ast.get("start_nodes", [])),
-        "nodes": [_node(node, variables) for node in ast["nodes"]],
+        "nodes": nodes,
     }
     if variables:
         export["variables"] = [_variable(var) for var in variables]

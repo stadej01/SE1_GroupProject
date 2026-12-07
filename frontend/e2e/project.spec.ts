@@ -21,16 +21,17 @@ async function register(page: Page) {
   await page.getByRole("link", { name: "Create an account" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Display name").fill("Browser tester");
-  await page.getByLabel("Password:", { exact: true }).fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByLabel("Password confirmation").fill(password);
   await page.getByRole("button", { name: "Create account", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your projects", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Browser tester's team", exact: true })).toBeVisible();
   return { email, password };
 }
 
 async function createProject(page: Page) {
   const name = `Browser project ${randomUUID()}`;
+  await page.getByRole("button", { name: "New project", exact: true }).first().click();
   await page.getByLabel("Project name").fill(name);
   await page.getByRole("button", { name: "Create project", exact: true }).click();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
@@ -90,7 +91,7 @@ const leaveDialog = (page: Page) => page.getByRole("dialog", { name: "Save your 
 const leaveButton = (page: Page, name: string) => leaveDialog(page).getByRole("button", { name, exact: true });
 
 async function expectHome(page: Page) {
-  await expect(page.getByRole("heading", { name: "Your projects", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
 }
 
 async function reopen(page: Page, url: string) {
@@ -500,7 +501,7 @@ test("Save and leave shows a stale save and keeps the text on the page", async (
   await backLink(page).click();
   await leaveButton(page, "Save and leave").click();
   await expect(leaveDialog(page)).toBeHidden();
-  await expect(page.locator("#conflict-message")).toContainText("A newer version was saved");
+  await expect(page.locator("#conflict-message")).toContainText("was saved after you opened this project");
   await expect(page.locator("#markdown-source")).toHaveValue(edited);
   expect(page.url()).toBe(url);
   await expect(page.getByRole("button", { name: "Copy my Markdown", exact: true })).toBeVisible();
@@ -559,7 +560,7 @@ test("rejects a stale save and keeps the second page's text", async ({ page, con
   await second.getByRole("button", { name: "Save", exact: true }).click();
   expect((await rejected).status()).toBe(409);
   await expect(second.locator("#conflict-message")).toHaveText(
-    "A newer version was saved (revision 3). Your text is still here. Copy your Markdown or load the latest version.");
+    "Version 3 was saved after you opened this project. Your text is still here. Copy your Markdown, then load the latest version.");
   await expect(second.locator("#markdown-source")).toHaveValue(secondEdit);
   await page.reload();
   await expect(page.locator("#markdown-source")).toHaveValue(firstEdit);
@@ -575,13 +576,16 @@ test("returns to the requested project after login and hides it from another acc
     await expect(visitor).toHaveURL(/\/login\/\?next=/);
     expect(new URL(visitor.url()).searchParams.get("next")).toBe(new URL(project.url).pathname);
     await visitor.getByRole("button", { name: "Log in", exact: true }).click();
-    await expect(visitor.locator("#email-error")).toHaveText("This field may not be blank.");
-    await visitor.getByLabel("Email:", { exact: true }).fill(account.email);
-    await visitor.getByLabel("Password:", { exact: true }).fill("not-the-password");
+    await expect(visitor.locator("#email-error")).toHaveText("Enter your email.");
+    await visitor.getByLabel("Email", { exact: true }).fill(account.email);
+    await visitor.getByLabel("Password", { exact: true }).fill("not-the-password");
     await visitor.getByRole("button", { name: "Log in", exact: true }).click();
     await expect(visitor.getByRole("alert")).toHaveText("Invalid email or password.");
-    await visitor.getByLabel("Password:", { exact: true }).fill(account.password);
+    await visitor.getByLabel("Password", { exact: true }).fill(account.password);
+    const loginResponse = visitor.waitForResponse(response =>
+      new URL(response.url()).pathname === "/api/v1/auth/login" && response.request().method() === "POST");
     await visitor.getByRole("button", { name: "Log in", exact: true }).click();
+    expect((await loginResponse).status()).toBe(204);
     await expect(visitor).toHaveURL(project.url);
     await expect(visitor.getByRole("heading", { name: project.name, exact: true })).toBeVisible();
     await visitor.getByRole("button", { name: /^Account:/ }).click();
@@ -607,15 +611,15 @@ test("a save after the sign-in cookie is gone asks to sign in and keeps the text
   await page.locator("#markdown-source").fill(edited);
   await context.clearCookies({ name: "se1_neon_token" });
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator("#save-status")).toContainText("You are signed out. Your text is still here.");
+  await expect(page.locator("#editor-alert-text")).toContainText("You are signed out. Your text is still here.");
   await expect(page.locator("#markdown-source")).toHaveValue(edited);
   expect(page.url()).toBe(url);
 
   const opened = context.waitForEvent("page");
   await page.getByRole("link", { name: "Sign in in a new tab", exact: true }).click();
   const login = await opened;
-  await login.getByLabel("Email:", { exact: true }).fill(account.email);
-  await login.getByLabel("Password:", { exact: true }).fill(account.password);
+  await login.getByLabel("Email", { exact: true }).fill(account.email);
+  await login.getByLabel("Password", { exact: true }).fill(account.password);
   await login.getByRole("button", { name: "Log in", exact: true }).click();
   await expectHome(login);
   await login.close();
@@ -722,7 +726,7 @@ test("US-21 graph-only matches retain their location after Parse", async ({ page
   const field = await openFind(page);
   await field.press("Escape");
   await page.locator('.react-flow__node[data-id="Node_Shop"]').click();
-  await page.getByLabel("Dialogue (one line per paragraph)").fill("Check the ledger.");
+  await page.getByLabel("Dialogue (required)").fill("Check the ledger.");
   await page.getByRole("button", { name: "Apply to Markdown" }).click();
   await page.getByRole("button", { name: "Close node details" }).click();
   await page.getByRole("button", { name: "Find in dialogue" }).click();
@@ -745,7 +749,7 @@ test("leaving through the account menu can cancel or save an unapplied node edit
   await parse(page);
   await save(page);
   await page.locator('.react-flow__node[data-id="Node_Shop"]').click();
-  const dialogue = page.getByLabel("Dialogue (one line per paragraph)");
+  const dialogue = page.getByLabel("Dialogue (required)");
   await dialogue.fill("Keep the ledger.");
   const account = page.getByRole("button", { name: /^Account:/ });
   const logout = page.getByRole("button", { name: "Log out", exact: true });
@@ -760,8 +764,8 @@ test("leaving through the account menu can cancel or save an unapplied node edit
   await logout.click();
   await dialog.getByRole("button", { name: "Save and log out" }).click();
   await expect(page).toHaveURL(/accounts\/login/);
-  await page.getByLabel("Email:", {exact:true}).fill(user.email);
-  await page.getByLabel("Password:", {exact:true}).fill(user.password);
+  await page.getByLabel("Email", { exact: true }).fill(user.email);
+  await page.getByLabel("Password", { exact: true }).fill(user.password);
   await page.getByRole("button", {name:"Log in",exact:true}).click();
   await expectHome(page);
   await reopen(page, project.url);
@@ -778,8 +782,8 @@ test("discard and log out keeps the last saved version", async ({ page }) => {
   await page.getByRole("button", { name: "Log out", exact: true }).click();
   await page.getByRole("button", { name: "Discard and log out" }).click();
   await expect(page).toHaveURL(/accounts\/login/);
-  await page.getByLabel("Email:", { exact: true }).fill(user.email);
-  await page.getByLabel("Password:", { exact: true }).fill(user.password);
+  await page.getByLabel("Email", { exact: true }).fill(user.email);
+  await page.getByLabel("Password", { exact: true }).fill(user.password);
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expectHome(page);
   await reopen(page, url);
@@ -877,8 +881,11 @@ test("merchant edge labels remain clear of cards and other labels in both layout
   await expect(page.locator(".dlg-edge-label")).toHaveCount(11);
   const amulet = page.locator('.dlg-edge-label[data-edge-id="Node_Merchant_Greeting:choice:1"]');
   const wordRects = await amulet.evaluate(el => {
-    const text = el.firstChild!;
     const word = "has_stolen_amulet";
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let text = walker.nextNode();
+    while (text && !text.textContent!.includes(word)) text = walker.nextNode();
+    if (!text) throw new Error(`No text node contains ${word}.`);
     const start = text.textContent!.indexOf(word);
     const range = document.createRange();
     range.setStart(text, start);
@@ -911,4 +918,64 @@ test("merchant edge labels remain clear of cards and other labels in both layout
       })).toEqual([]);
     }
   }
+});
+
+test("Playtest follows the selected reply, ends and restarts the unsaved dialogue", async ({ page }) => {
+  await register(page);
+  await createProject(page);
+  const script = [
+    "<!-- start: Shop -->", "<!-- end: Exit -->", "[var: global integer coins = 5]",
+    "# Shop", "Seller: Welcome.", "Seller: Choose a map.",
+    '* [if coins > 5] "Buy the atlas" -> Exit', '* "Buy the map" -> Exit', "[effect: coins -= 5]",
+    "# Exit", "Seller: Thanks!",
+  ].join("\n");
+  const source = page.locator("#markdown-source");
+  const panel = page.getByRole("complementary", { name: "Playtest" });
+  await source.fill(script);
+  await page.getByRole("button", { name: "Playtest", exact: true }).click();
+  await expect(panel.getByRole("log")).toContainText("Welcome.");
+  await panel.press("Enter");
+  await expect(panel.getByRole("button", { name: /Buy the atlas/ })).toBeDisabled();
+  const buy = panel.getByRole("button", { name: /1 Buy the map/ });
+  await buy.hover();
+  await expect(page.locator('[data-id="Exit"] .play-preview')).toBeVisible();
+  await buy.click();
+  await expect(panel.getByRole("log")).toContainText("Thanks!");
+  await expect(page.locator('[data-id="Exit"] .play-current')).toContainText("CURRENT");
+  await expect(page.locator('[data-id="Shop"] .play-visited')).toContainText("Visited");
+  await expect(panel.getByText("Dialogue ended", { exact: true })).toBeVisible();
+  const value = panel.locator(".pt-variable").filter({ hasText: "coins" }).locator(".pt-value strong");
+  await expect(value).toHaveText("0");
+  await panel.getByRole("button", { name: "Play again" }).click();
+  await expect(value).toHaveText("5");
+  await expect(panel.getByRole("log")).not.toContainText("Thanks!");
+  await expect(page.locator('[data-id="Shop"] .play-current')).toBeVisible();
+  await expect(page.locator(".play-visited")).toHaveCount(0);
+  await expect(source).toHaveValue(script);
+  await panel.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(page.locator(".play-current")).toHaveCount(0);
+  await expect(page.locator("#save-status")).toHaveText("Unsaved changes");
+});
+
+test("Playtest reports the broken choice and can recheck the corrected text", async ({ page }) => {
+  await register(page);
+  await createProject(page);
+  const invalid = '<!-- start: Gate -->\n# Gate\n* "Take the bridge" -> Missing';
+  const source = page.locator("#markdown-source");
+  const panel = page.getByRole("complementary", { name: "Playtest" });
+  await source.fill(invalid);
+  await page.getByRole("button", { name: "Check continuity" }).click();
+  await expect(page.locator("#diagnostics")).toContainText("Missing");
+  await page.getByRole("button", { name: "Playtest", exact: true }).click();
+  await expect(panel.getByRole("alert")).toHaveText("Playtest can't start");
+  const issue = panel.getByRole("button", { name: /Line 3.*Take the bridge.*Missing.*In Gate/ });
+  await issue.click();
+  await expect(source).toBeFocused();
+  await expect(panel.getByRole("log")).toHaveCount(0);
+  await source.fill(invalid + "\n# Missing\nGuide: Across the bridge.");
+  await panel.getByRole("button", { name: "Check again" }).click();
+  await panel.getByRole("button", { name: /Take the bridge/ }).click();
+  await expect(panel.getByRole("log")).toContainText("Across the bridge.");
+  await expect(panel.getByText("Dialogue ended", { exact: true })).toBeVisible();
 });

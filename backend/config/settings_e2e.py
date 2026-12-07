@@ -15,8 +15,17 @@ DATABASES = {
 }
 CONTENT_STORE = "memory"
 GITHUB_REPOSITORY = ""
-# Simple passwords are allowed only in this isolated local environment.
-AUTH_PASSWORD_VALIDATORS = []
+EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+# A browser in another process can read captured mail from its own run folder.
+if os.environ.get("E2E_EMAIL_DIR"):
+    EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"
+    EMAIL_FILE_PATH = os.environ["E2E_EMAIL_DIR"]
 DEBUG = True
 SESSION_COOKIE_SECURE = False
 CSRF_COOKIE_SECURE = False
+
+# Playwright also exercises the anonymous draft editor with its own database.
+if os.environ.get("E2E_EDITOR_DEMO") == "1":
+    ROOT_URLCONF = "config.urls"
+    MIGRATION_MODULES = {}
+    CSRF_FAILURE_VIEW = "editor.views.csrf_failure"

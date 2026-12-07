@@ -6,9 +6,11 @@ the container's environment variables, the same names as in .env.
 """
 
 from .settings_neon import *  # noqa: F401,F403
-from .settings_neon import BASE_DIR, MIDDLEWARE, env
+from .settings_neon import BASE_DIR, EMAIL_HOST, MIDDLEWARE, env
 
 DEBUG = False
+if not EMAIL_HOST:
+    EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"
 
 # Lightsail ends HTTPS at its load balancer and forwards plain HTTP.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
