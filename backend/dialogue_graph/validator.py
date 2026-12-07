@@ -10,6 +10,13 @@ class GraphValidationError(ValueError):
         self.diagnostics = diagnostics
         super().__init__("Markdown contains errors; no graph was generated.")
 
+def _command(item):
+    """Name a choice or jump the way the writer sees it, for error messages."""
+    condition = f" [if {item['condition']}]" if item.get("condition") else ""
+    if item.get("type") == "jump":
+        return f"the{' conditional' if condition else ''} jump{condition}"
+    return f'the choice{condition} "{item.get("text", "")}"'
+
 def validate_graph_integrity(ast):
     diagnostics = list(ast.get("diagnostics", []))
     bindings = index_variables(ast.get("variables", []))
@@ -58,7 +65,9 @@ def validate_graph_integrity(ast):
             if isinstance(target, str) and target not in seen:
                 diagnostics.append({"severity": "error", "line": item["source_line"],
                     "node_id": node["id"], "field": field,
-                    "message": f'Target node {target} does not exist in this document.'})
+                    "message": (f"Target node {target} does not exist in this document: "
+                                f"{_command(item)} points to a missing node. "
+                                f"Add '# {target}' or change the target.")})
         for position, choice in enumerate(node.get("choices", [])):
             text = choice.get("text")
             if isinstance(text, str) and not text.strip():

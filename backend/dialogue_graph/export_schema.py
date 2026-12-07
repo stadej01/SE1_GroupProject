@@ -15,6 +15,10 @@ CHOICE_FIELDS = {
     "condition": "nullable",
     "line_id": "nullable",
 }
+AUTO_JUMP_FIELDS = {
+    "target": "name",
+    "condition": "nullable",
+}
 NODE_FIELDS = {"id": "name"}
 TOP_FIELDS = {"schema_version": "name", "snapshot_id": "name"}
 
@@ -22,6 +26,8 @@ _KINDS = {
     "name": (lambda v: isinstance(v, str) and v.strip() != "", "a non-empty string"),
     "string": (lambda v: isinstance(v, str), "a string"),
     "nullable": (lambda v: v is None or isinstance(v, str), "a string or null"),
+    "index": (lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 0,
+              "a non-negative integer"),
 }
 
 
@@ -92,6 +98,16 @@ def _check_node(node, path, issues):
     choices = _list_field(node, "choices", path, issues)
     for choice_path, choice in _each_object(choices, (*path, "choices"), issues):
         _check_fields(choice, CHOICE_FIELDS, choice_path, issues)
+    auto_jumps = _list_field(node, "auto_jump", path, issues)
+    for jump_path, jump in _each_object(auto_jumps, (*path, "auto_jump"), issues):
+        _check_fields(jump, {**AUTO_JUMP_FIELDS, "sequence_index": "index"}, jump_path, issues)
+        index = jump.get("sequence_index")
+        if _KINDS["index"][0](index) and (
+            index >= len(sequence)
+            or not isinstance(sequence[index], dict)
+            or sequence[index].get("type") != "jump"
+        ):
+            _issue(issues, (*jump_path, "sequence_index"), "must point to a jump in sequence")
 
 
 def validate_export(export):

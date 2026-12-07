@@ -880,8 +880,11 @@ test("merchant edge labels remain clear of cards and other labels in both layout
   await expect(page.locator(".dlg-edge-label")).toHaveCount(11);
   const amulet = page.locator('.dlg-edge-label[data-edge-id="Node_Merchant_Greeting:choice:1"]');
   const wordRects = await amulet.evaluate(el => {
-    const text = el.firstChild!;
     const word = "has_stolen_amulet";
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let text = walker.nextNode();
+    while (text && !text.textContent!.includes(word)) text = walker.nextNode();
+    if (!text) throw new Error(`No text node contains ${word}.`);
     const start = text.textContent!.indexOf(word);
     const range = document.createRange();
     range.setStart(text, start);

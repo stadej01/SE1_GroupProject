@@ -1,6 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendNode, setEndNodes, setStartNodes } from "./graphEdits";
+import { appendNode, removeConnection, setEndNodes, setStartNodes } from "./graphEdits";
+
+test("removes a bare conditional `jump:` connection like an angled one", () => {
+  const source = "# A\nNarrator: Hi.\n[if talk_count > 5] jump: B\n# B\nNarrator: Bye.\n";
+  const updated = removeConnection(source, {
+    id: "A:jump:0", source: "A", target: "B", kind: "jump",
+    label: null, condition: "talk_count > 5", source_line: 3,
+  });
+  assert.equal(updated, "# A\nNarrator: Hi.\n# B\nNarrator: Bye.\n");
+});
 
 test("appends an isolated node with its requested ID", () => {
   const updated = appendNode("# A\nNarrator: Hello.\n", "B", "Narrator", "Goodbye.");
