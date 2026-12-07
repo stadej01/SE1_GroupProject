@@ -7,7 +7,7 @@ from django.utils import timezone
 from django.utils.http import content_disposition_header
 from django.utils.text import slugify
 from rest_framework import status
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -18,6 +18,7 @@ from dialogue_graph import (
     parse_markdown_to_ast,
 )
 from teams.models import Team
+from teams.services import NotAMember
 
 from .models import Comment, Project
 from .serializers import (
@@ -28,7 +29,13 @@ from .serializers import (
     ProjectSaveSerializer,
     comment_payload,
 )
-from .services import StaleRevision, read_markdown, read_project_snapshot, save_project
+from .services import (
+    StaleRevision,
+    delete_project,
+    read_markdown,
+    read_project_snapshot,
+    save_project,
+)
 from .storage import ContentStoreError, get_content_store
 
 logger = logging.getLogger(__name__)
@@ -88,7 +95,10 @@ class ProjectCreateView(APIView):
 class ProjectDetailView(APIView):
     def get(self, request, project_id):
         project = get_member_project(request, project_id)
-        project, positions = read_project_snapshot(project)
+        try:
+            project, positions = read_project_snapshot(project)
+        except Project.DoesNotExist:
+            raise NotFound() from None
         try:
             markdown = read_markdown(project, get_content_store())
         except ContentStoreError:
@@ -111,6 +121,25 @@ class ProjectDetailView(APIView):
                 "comments": project_comments(project),
             }
         )
+
+    def delete(self, request, project_id):
+        project = get_member_project(request, project_id)
+        try:
+            delete_project(request.user, project.pk, get_content_store())
+        except NotAMember:
+            raise PermissionDenied("You are not a member of this project's team.") from None
+        except Project.DoesNotExist:
+            raise NotFound() from None
+        except ContentStoreError:
+            logger.warning(
+                "Could not commit the removal to delete project %s.",
+                project.pk,
+                exc_info=True,
+            )
+            return Response(
+                CONTENT_UNAVAILABLE, status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+        return Response({"message": f"Project {project.pk} deleted."})
 
 
 class ProjectSaveView(APIView):
@@ -138,6 +167,9 @@ class ProjectSaveView(APIView):
                 },
                 status=status.HTTP_409_CONFLICT,
             )
+        except Project.DoesNotExist:
+            # Deleted while this save waited for the project lock.
+            raise NotFound() from None
         except ContentStoreError:
             logger.warning(
                 "Could not store Markdown to save project %s.",

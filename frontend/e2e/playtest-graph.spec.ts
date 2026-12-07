@@ -9,6 +9,7 @@ async function openEditor(page: Page, markdown: string) {
   await page.getByLabel(/^Password:?$/).fill("Playtest-browser-42!");
   await page.getByLabel(/^Password confirmation/).fill("Playtest-browser-42!");
   await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByRole("button", { name: "New project", exact: true }).first().click();
   await page.getByLabel("Project name").fill("Feedback");
   await page.getByRole("button", { name: "Create project" }).click();
   await page.locator("#markdown-source").fill(markdown);

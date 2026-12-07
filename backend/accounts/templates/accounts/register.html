@@ -1,14 +1,21 @@
-{% extends "accounts/base.html" %}
-{% block title %}Create an account · Dialogue editor{% endblock %}
-{% block content %}
-<section class="auth-panel panel">
+{% extends "accounts/auth.html" %}{% load ui %}
+{% block title %}Create an account · Dialogue Scripting Tool{% endblock %}
+{% block form %}
+<form class="auth-form" method="post" novalidate>
+  {% csrf_token %}
   <h1>Create an account</h1>
-  <p class="muted">Start with your own team workspace.</p>
-  <form method="post">
-    {% csrf_token %}
-    {{ form.as_p }}
-    <button class="primary" type="submit">Create account</button>
-  </form>
-  <p>Already have an account? <a href="{% url 'accounts:login' %}">Log in</a></p>
-</section>
+  {% if form.non_field_errors %}<div class="notice notice-error" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+  {% password_rules as rules %}
+  {% for field in form %}
+  <div class="field">
+    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    <input class="input" type="{% if 'password' in field.name %}password{% elif field.name == 'email' %}email{% else %}text{% endif %}" name="{{ field.html_name }}" id="{{ field.id_for_label }}" value="{% if 'password' not in field.name %}{{ field.value|default_if_none:'' }}{% endif %}" autocomplete="{% if field.name == 'email' %}email{% elif field.name == 'display_name' %}name{% else %}new-password{% endif %}"{% if forloop.first %} autofocus{% endif %}{% if field.errors %} aria-invalid="true"{% endif %} aria-describedby="{{ field.id_for_label }}-error{% if field.name == 'password1' and rules %} {{ field.id_for_label }}-help{% endif %}">
+    {% if field.name == "password1" and rules %}<p id="{{ field.id_for_label }}-help" class="field-help">{{ rules }}</p>{% endif %}
+    {% if field.name == "display_name" %}<p class="field-help">Teammates see this name on the projects you save.</p>{% endif %}
+    <p id="{{ field.id_for_label }}-error" class="field-error">{{ field.errors|join:" " }}</p>
+  </div>
+  {% endfor %}
+  <button class="btn btn-primary" type="submit">Create account</button>
+  <p class="auth-switch">Already have an account? <a href="{% url 'accounts:login' %}">Log in</a></p>
+</form>
 {% endblock %}

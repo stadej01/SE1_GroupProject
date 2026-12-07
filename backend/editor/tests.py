@@ -59,7 +59,7 @@ class EditorTests(TestCase):
     def test_demo_keeps_save_draft_without_project_navigation(self):
         response = self.client.get(reverse("editor:index"))
         self.assertContains(response, ">Save draft</button>")
-        self.assertContains(response, "<h1>Dialogue editor</h1>")
+        self.assertContains(response, '<h1 class="crumb-project truncate">Dialogue editor</h1>')
         self.assertNotContains(response, 'id="back-to-projects"')
         self.assertNotContains(response, 'id="leave-dialog"')
         self.assertNotContains(response, 'id="logout-form"')

@@ -21,16 +21,17 @@ async function register(page: Page) {
   await page.getByRole("link", { name: "Create an account" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Display name").fill("Browser tester");
-  await page.getByLabel("Password:", { exact: true }).fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByLabel("Password confirmation").fill(password);
   await page.getByRole("button", { name: "Create account", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your projects", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Browser tester's team", exact: true })).toBeVisible();
   return { email, password };
 }
 
 async function createProject(page: Page) {
   const name = `Browser project ${randomUUID()}`;
+  await page.getByRole("button", { name: "New project", exact: true }).first().click();
   await page.getByLabel("Project name").fill(name);
   await page.getByRole("button", { name: "Create project", exact: true }).click();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
@@ -90,7 +91,7 @@ const leaveDialog = (page: Page) => page.getByRole("dialog", { name: "Save your 
 const leaveButton = (page: Page, name: string) => leaveDialog(page).getByRole("button", { name, exact: true });
 
 async function expectHome(page: Page) {
-  await expect(page.getByRole("heading", { name: "Your projects", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
 }
 
 async function reopen(page: Page, url: string) {
@@ -500,7 +501,7 @@ test("Save and leave shows a stale save and keeps the text on the page", async (
   await backLink(page).click();
   await leaveButton(page, "Save and leave").click();
   await expect(leaveDialog(page)).toBeHidden();
-  await expect(page.locator("#conflict-message")).toContainText("A newer version was saved");
+  await expect(page.locator("#conflict-message")).toContainText("was saved after you opened this project");
   await expect(page.locator("#markdown-source")).toHaveValue(edited);
   expect(page.url()).toBe(url);
   await expect(page.getByRole("button", { name: "Copy my Markdown", exact: true })).toBeVisible();
@@ -559,7 +560,7 @@ test("rejects a stale save and keeps the second page's text", async ({ page, con
   await second.getByRole("button", { name: "Save", exact: true }).click();
   expect((await rejected).status()).toBe(409);
   await expect(second.locator("#conflict-message")).toHaveText(
-    "A newer version was saved (revision 3). Your text is still here. Copy your Markdown or load the latest version.");
+    "Version 3 was saved after you opened this project. Your text is still here. Copy your Markdown, then load the latest version.");
   await expect(second.locator("#markdown-source")).toHaveValue(secondEdit);
   await page.reload();
   await expect(page.locator("#markdown-source")).toHaveValue(firstEdit);
@@ -575,12 +576,12 @@ test("returns to the requested project after login and hides it from another acc
     await expect(visitor).toHaveURL(/\/login\/\?next=/);
     expect(new URL(visitor.url()).searchParams.get("next")).toBe(new URL(project.url).pathname);
     await visitor.getByRole("button", { name: "Log in", exact: true }).click();
-    await expect(visitor.locator("#email-error")).toHaveText("This field may not be blank.");
-    await visitor.getByLabel("Email:", { exact: true }).fill(account.email);
-    await visitor.getByLabel("Password:", { exact: true }).fill("not-the-password");
+    await expect(visitor.locator("#email-error")).toHaveText("Enter your email.");
+    await visitor.getByLabel("Email", { exact: true }).fill(account.email);
+    await visitor.getByLabel("Password", { exact: true }).fill("not-the-password");
     await visitor.getByRole("button", { name: "Log in", exact: true }).click();
     await expect(visitor.getByRole("alert")).toHaveText("Invalid email or password.");
-    await visitor.getByLabel("Password:", { exact: true }).fill(account.password);
+    await visitor.getByLabel("Password", { exact: true }).fill(account.password);
     const loginResponse = visitor.waitForResponse(response =>
       new URL(response.url()).pathname === "/api/v1/auth/login" && response.request().method() === "POST");
     await visitor.getByRole("button", { name: "Log in", exact: true }).click();
@@ -610,15 +611,15 @@ test("a save after the sign-in cookie is gone asks to sign in and keeps the text
   await page.locator("#markdown-source").fill(edited);
   await context.clearCookies({ name: "se1_neon_token" });
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator("#save-status")).toContainText("You are signed out. Your text is still here.");
+  await expect(page.locator("#editor-alert-text")).toContainText("You are signed out. Your text is still here.");
   await expect(page.locator("#markdown-source")).toHaveValue(edited);
   expect(page.url()).toBe(url);
 
   const opened = context.waitForEvent("page");
   await page.getByRole("link", { name: "Sign in in a new tab", exact: true }).click();
   const login = await opened;
-  await login.getByLabel("Email:", { exact: true }).fill(account.email);
-  await login.getByLabel("Password:", { exact: true }).fill(account.password);
+  await login.getByLabel("Email", { exact: true }).fill(account.email);
+  await login.getByLabel("Password", { exact: true }).fill(account.password);
   await login.getByRole("button", { name: "Log in", exact: true }).click();
   await expectHome(login);
   await login.close();
@@ -725,7 +726,7 @@ test("US-21 graph-only matches retain their location after Parse", async ({ page
   const field = await openFind(page);
   await field.press("Escape");
   await page.locator('.react-flow__node[data-id="Node_Shop"]').click();
-  await page.getByLabel("Dialogue (one line per paragraph)").fill("Check the ledger.");
+  await page.getByLabel("Dialogue (required)").fill("Check the ledger.");
   await page.getByRole("button", { name: "Apply to Markdown" }).click();
   await page.getByRole("button", { name: "Close node details" }).click();
   await page.getByRole("button", { name: "Find in dialogue" }).click();
@@ -748,7 +749,7 @@ test("leaving through the account menu can cancel or save an unapplied node edit
   await parse(page);
   await save(page);
   await page.locator('.react-flow__node[data-id="Node_Shop"]').click();
-  const dialogue = page.getByLabel("Dialogue (one line per paragraph)");
+  const dialogue = page.getByLabel("Dialogue (required)");
   await dialogue.fill("Keep the ledger.");
   const account = page.getByRole("button", { name: /^Account:/ });
   const logout = page.getByRole("button", { name: "Log out", exact: true });
@@ -763,8 +764,8 @@ test("leaving through the account menu can cancel or save an unapplied node edit
   await logout.click();
   await dialog.getByRole("button", { name: "Save and log out" }).click();
   await expect(page).toHaveURL(/accounts\/login/);
-  await page.getByLabel("Email:", {exact:true}).fill(user.email);
-  await page.getByLabel("Password:", {exact:true}).fill(user.password);
+  await page.getByLabel("Email", { exact: true }).fill(user.email);
+  await page.getByLabel("Password", { exact: true }).fill(user.password);
   await page.getByRole("button", {name:"Log in",exact:true}).click();
   await expectHome(page);
   await reopen(page, project.url);
@@ -781,8 +782,8 @@ test("discard and log out keeps the last saved version", async ({ page }) => {
   await page.getByRole("button", { name: "Log out", exact: true }).click();
   await page.getByRole("button", { name: "Discard and log out" }).click();
   await expect(page).toHaveURL(/accounts\/login/);
-  await page.getByLabel("Email:", { exact: true }).fill(user.email);
-  await page.getByLabel("Password:", { exact: true }).fill(user.password);
+  await page.getByLabel("Email", { exact: true }).fill(user.email);
+  await page.getByLabel("Password", { exact: true }).fill(user.password);
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expectHome(page);
   await reopen(page, url);

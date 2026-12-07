@@ -6,7 +6,8 @@ export const MIN_GRAPH_WIDTH = 420;
 const KEY_STEP = 24;
 const LARGE_KEY_STEP = 96;
 const STORAGE_KEY = "dialogue-editor.source-panel-ratio";
-const STACKED_LAYOUT = "(max-width: 900px)";
+// Below this width the editor shows one pane at a time, switched by tabs.
+const STACKED_LAYOUT = "(max-width: 719px)";
 const WIDTH_VARIABLE = "--source-panel-width";
 
 export function clampSourceWidth(width: number, available: number): number {

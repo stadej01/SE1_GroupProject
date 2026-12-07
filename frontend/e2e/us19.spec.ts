@@ -37,12 +37,13 @@ async function setup(page: Page) {
   await page.getByRole("link", { name: "Create an account" }).click();
   await page.getByLabel("Email").fill(`us19-${randomUUID()}@example.com`);
   await page.getByLabel("Display name").fill("US19 tester");
-  await page.getByLabel("Password:", { exact: true }).fill("Project-browser-42!");
+  await page.getByLabel("Password", { exact: true }).fill("Project-browser-42!");
   await page.getByLabel("Password confirmation").fill("Project-browser-42!");
   await page.getByRole("button", { name: "Create account", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your projects", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
 
   const name = `US19 ${randomUUID()}`;
+  await page.getByRole("button", { name: "New project", exact: true }).first().click();
   await page.getByLabel("Project name").fill(name);
   await page.getByRole("button", { name: "Create project", exact: true }).click();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
@@ -104,7 +105,7 @@ test("US-19 AC2: retains assigned color after saving and reopening project", asy
   await expect(page.locator("#markdown-source")).toHaveValue(/@color: purple/);
 
   await page.getByRole("link", { name: "← Projects", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your projects", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
   await page.goto(url);
   await expect(page.locator("#markdown-source")).toBeEnabled();
   await expect(page.locator(".react-flow__node")).toHaveCount(2);

@@ -4,15 +4,16 @@
 @source "../components/ui";
 @source "../editor/PlaytestPanel.tsx";
 @import "tw-animate-css";
+/* Mapped onto the redesign's tokens (styles/tokens.css) so these components match the rest of the app. */
 @theme inline {
-  --color-primary: #245c9a;
+  --color-primary: var(--ink);
   --color-primary-foreground: #fff;
-  --color-background: #fff;
-  --color-foreground: #202c39;
-  --color-muted: #eef2f6;
-  --color-muted-foreground: #55677a;
-  --color-accent: #f2f6fa;
-  --color-accent-foreground: #344454;
-  --color-input: #c9d4df;
-  --color-ring: #4884c8;
+  --color-background: var(--sheet);
+  --color-foreground: var(--ink);
+  --color-muted: var(--paper);
+  --color-muted-foreground: var(--slate);
+  --color-accent: var(--paper-2);
+  --color-accent-foreground: var(--ink-2);
+  --color-input: var(--field-edge);
+  --color-ring: var(--ink);
 }
