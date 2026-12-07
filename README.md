@@ -82,7 +82,7 @@ Every project belongs to a team, and every member of a team can open and save it
 - The last member cannot leave or be removed, even when two members try at the same moment.
 - People outside a team get `403` for its page and for any change to its members.
 
-Use `# Node_ID` for a node, `Speaker: text` for dialogue, `* "Choice" -> Node_ID` for a choice, and `<<jump: Node_ID>>` (or `jump: Node_ID`) for a jump. Put `[if condition]` before a choice's quoted text or before a jump to make it conditional, for example `* [if gold >= 50] "I'll buy it." -> Node_Buy` or `[if talk_count > 5] jump: Node_Annoyed`. The player picks choices; a jump is checked automatically at the point in the dialogue where it is written. Put `<!-- start: Node_ID -->` before the first heading to mark a starting node, and `<!-- end: Node_ID -->` before the first heading to mark a terminal node. A marked end node may have no outgoing choice or jump without producing a continuity warning.
+Use `# Node_ID` for a node, `Speaker: text` for dialogue, `* "Choice" -> Node_ID` for a choice, and `<<jump: Node_ID>>` (or `jump: Node_ID`) for a jump. Put `[if condition]` before a choice's quoted text or before a jump to make it conditional, for example `* [if gold >= 50] "I'll buy it." -> Node_Buy` or `[if talk_count > 5] jump: Node_Annoyed`. The player picks choices; a jump is checked automatically at the point in the dialogue where it is written. Put `<!-- start: Node_ID -->` before the first heading to mark a starting node, and `<!-- end: Node_ID -->` before the first heading to mark a terminal node. A marked end node may have no outgoing choice or jump without producing a continuity warning. See [the merchant sample](fixtures/merchant.md) for a larger dialogue.
 
 ### Changing the frontend
 
