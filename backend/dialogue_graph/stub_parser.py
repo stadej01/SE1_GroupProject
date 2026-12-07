@@ -16,7 +16,8 @@ FIELD = re.compile(r"^@(?P<key>[a-z_][a-z_0-9]*)\s*:\s*(?P<value>.*)$")
 LINE_ID = re.compile(r"\s*<!--\s*#line:(?P<id>[\w-]+)\s*-->\s*$")
 CONDITION = r"(?:\[if\s+(?P<cond>[^\]]+?)\]\s*)?"
 CHOICE = re.compile(r'^\*\s*' + CONDITION + r'"(?P<text>[^"]*)"\s*->\s*(?P<target>\w+)\s*$')
-JUMP = re.compile(r"^" + CONDITION + r"<<jump:\s*(?P<target>\w+)\s*>>\s*$")
+JUMP = re.compile(r"^" + CONDITION
+                  + r"(?:<<jump:\s*(?P<target>\w+)\s*>>|jump:\s*(?P<bare>\w+))\s*$")
 SET = re.compile(r"^\[set:\s*(?P<var>\w+)\s*=\s*(?P<expr>[^\]]+?)\s*\]\s*$")
 DIALOGUE = re.compile(r"^(?P<speaker>\w[\w ]*?):\s+(?P<text>.+)$")
 VARIABLE = re.compile(
@@ -147,7 +148,7 @@ def parse_markdown_to_ast(markdown_source):
                     "source_line": lineno
                 })
         elif m := JUMP.match(line):
-            current["sequence"].append({"type": "jump", "target": m["target"],
+            current["sequence"].append({"type": "jump", "target": m["target"] or m["bare"],
                                         "condition": m["cond"], "source_line": lineno})
         elif m := SET.match(line):
             current["sequence"].append({"type": "mutation", "op": "set", "var": m["var"],

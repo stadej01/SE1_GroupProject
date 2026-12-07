@@ -7,7 +7,7 @@ node positions, and review comments is left out.
 import hashlib
 from datetime import datetime, timezone
 
-from .export_schema import CHOICE_FIELDS, SEQUENCE_ITEMS, validate_export
+from .export_schema import AUTO_JUMP_FIELDS, CHOICE_FIELDS, SEQUENCE_ITEMS, validate_export
 from .validator import GraphValidationError, validate_graph_integrity
 from .variables import index_variables, initial_value, resolve_variable
 
@@ -75,7 +75,17 @@ def _node(node, bindings):
         built["sequence"] = [_sequence_item(item, bindings, node_id) for item in node["sequence"]]
     if "choices" in node:
         built["choices"] = [_choice(choice, bindings, node_id) for choice in node["choices"]]
+    if "sequence" in node:
+        built["auto_jump"] = _auto_jumps(node["sequence"])
     return built
+
+
+def _auto_jumps(sequence):
+    return [
+        {**_pick(item, AUTO_JUMP_FIELDS), "sequence_index": index}
+        for index, item in enumerate(sequence)
+        if isinstance(item, dict) and item.get("type") == "jump"
+    ]
 
 
 def _line_hash(parts):

@@ -67,11 +67,11 @@ function matchesEdge(line: string, edge: GraphEdge): boolean {
   }
 
   const match =
-    /^(?:\[if\s+([^\]]+?)\]\s*)?<<jump:\s*(\w+)\s*>>\s*(?:<!--.*-->)?$/.exec(text);
+    /^(?:\[if\s+([^\]]+?)\]\s*)?(?:<<jump:\s*(\w+)\s*>>|jump:\s*(\w+))\s*(?:<!--.*-->)?$/.exec(text);
 
   return Boolean(
     match &&
-    match[2] === edge.target &&
+    (match[2] ?? match[3]) === edge.target &&
     (match[1] ?? null) === (edge.condition ?? null)
   );
 }

@@ -33,6 +33,21 @@ class ExportContract(unittest.TestCase):
     def test_merchant_export_passes_the_schema(self):
         self.assertEqual(validate_export(merchant_export()), [])
 
+    def test_auto_jump_is_required_on_every_node(self):
+        export = merchant_export()
+        del export["nodes"][0]["auto_jump"]
+        self.assertEqual(fields(validate_export(export)), ["nodes[0].auto_jump"])
+
+    def test_auto_jump_must_point_at_a_jump_in_sequence(self):
+        export = merchant_export()
+        export["nodes"][0]["auto_jump"][0]["sequence_index"] = 0
+        self.assertEqual(fields(validate_export(export)), ["nodes[0].auto_jump[0].sequence_index"])
+
+    def test_auto_jump_target_must_be_a_name(self):
+        export = merchant_export()
+        export["nodes"][0]["auto_jump"][0]["target"] = ""
+        self.assertEqual(fields(validate_export(export)), ["nodes[0].auto_jump[0].target"])
+
     def test_null_condition_and_line_id_are_allowed(self):
         export = merchant_export()
         export["nodes"][0]["choices"][0]["condition"] = None

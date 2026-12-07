@@ -26,7 +26,8 @@ export function analyzeLine(text: string) {
   } else {
     let afterQuote = 0;
     const h = heading.exec(text);
-    const speech = /^(\s*)([\p{L}\p{N}_][\p{L}\p{N}_ ]*?):\s+/u.exec(text);
+    const bareJump = /^\s*jump:\s*[\p{L}\p{N}_]+\s*(?:<!--.*)?$/u.test(text);
+    const speech = bareJump ? null : /^(\s*)([\p{L}\p{N}_][\p{L}\p{N}_ ]*?):\s+/u.exec(text);
     if (h) {
       nodeId = h[1];
       const at = text.indexOf(nodeId, text.indexOf("#") + 1);
@@ -58,11 +59,12 @@ export function analyzeLine(text: string) {
         at += quoted[0].length;
         afterQuote = at;
       }
-      const link = (quoted ? /^(\s*)(->)/ : /^(\s*)(<<jump:)/i).exec(text.slice(at));
+      const link = (quoted ? /^(\s*)(->)/ : /^(\s*)(<<jump:|jump:)/i).exec(text.slice(at));
       if (link) {
         const kw = at + link[1].length;
+        const angled = link[2].startsWith("<<");
         at += link[0].length;
-        token(quoted ? kw : kw + 2, quoted ? at : at - 1, "keyword");
+        token(quoted ? kw : angled ? kw + 2 : kw, quoted ? at : at - 1, "keyword");
         if (!quoted) region(kw, at, "Variables");
         const id = target.exec(text.slice(at));
         if (id) {
