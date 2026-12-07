@@ -1,0 +1,1 @@
+{% load ui %}{% if card.saved_at %}Saved {{ card.saved_at|ago }}{% if card.saved_by_you %} by you{% elif card.saved_by_name %} by {{ card.saved_by_name }}{% endif %}{% else %}Not saved yet{% endif %}

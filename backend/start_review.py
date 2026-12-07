@@ -18,6 +18,7 @@ def main():
     settings.SESSION_COOKIE_NAME = "se1_review_sessionid"
     settings.CSRF_COOKIE_NAME = "se1_review_csrftoken"
     settings.JWT_COOKIE_NAME = "se1_review_token"
+    settings.AUTH_PASSWORD_VALIDATORS = []
     django.setup()
     call_command("migrate", interactive=False)
     print("Local PR review: accounts and projects last until you stop this server.", flush=True)

@@ -17,7 +17,7 @@ export function projectErrorNotice(error: unknown, operation: "save" | "open" | 
   if (!isJson) return { message: `The server had a problem (${status}). ${retained}` };
   switch (status) {
     case 409:
-      return { message: `A newer version was saved${revision === undefined ? "" : ` (revision ${revision})`}. Your text is still here. Copy your Markdown or load the latest version.` };
+      return { message: `${revision === undefined ? "A newer version" : `Version ${revision}`} was saved after you opened this project. Your text is still here. Copy your Markdown, then load the latest version.` };
     case 401:
       return { message: `You are signed out. ${retained}`, signIn: true };
     case 403:

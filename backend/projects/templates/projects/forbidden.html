@@ -1,9 +1,13 @@
-{% extends "accounts/base.html" %}
-{% block title %}Access denied · Dialogue editor{% endblock %}
+{% extends "accounts/base.html" %}{% load ui %}
+{% block title %}Access denied · Dialogue Scripting Tool{% endblock %}
 {% block content %}
-<div class="panel">
-  <h1>Access denied</h1>
-  <p>You are not a member of this project's team.</p>
-  <a href="{% url 'pages:home' %}">Back to home</a>
-</div>
+<section class="message-card" aria-labelledby="denied-title">
+  <a class="brand" href="{% url 'pages:home' %}"><svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="10" width="9" height="8" rx="2" fill="#0E1822"/><path d="M11 14 H15 M15 14 C18 14 18 7 22 7 M15 14 C18 14 18 21 22 21" stroke="#0E1822" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="23.5" cy="7" r="2.6" fill="#FF5A1F"/><circle cx="23.5" cy="21" r="2.6" fill="#0E1822"/></svg>Dialogue Scripting Tool</a>
+  <h1 id="denied-title">Access denied</h1>
+  <p>{% block reason %}You are not a member of this project's team.{% endblock %} Ask one of its members to add {% if user.is_authenticated %}<strong>{{ user.email }}</strong>{% else %}your email{% endif %} on the team's Members page.</p>
+  <div class="message-actions">
+    <a class="btn btn-primary btn-lg" href="{% url 'pages:home' %}">Back to your projects</a>
+    {% if user.is_authenticated %}<form method="post" action="{% url 'accounts:logout' %}" data-logout data-csrf-cookie="{% csrf_cookie_name %}">{% csrf_token %}<button class="btn btn-lg" type="submit">Log in as someone else</button></form>{% endif %}
+  </div>
+</section>
 {% endblock %}

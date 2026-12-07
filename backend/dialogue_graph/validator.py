@@ -1,14 +1,25 @@
-import re
-import json
 """Structural checks for the temporary parser. Expressions are not evaluated."""
+
+import json
+import re
+
+from .variables import index_variables, resolve_variable
 
 class GraphValidationError(ValueError):
     def __init__(self, diagnostics):
         self.diagnostics = diagnostics
         super().__init__("Markdown contains errors; no graph was generated.")
 
+def _command(item):
+    """Name a choice or jump the way the writer sees it, for error messages."""
+    condition = f" [if {item['condition']}]" if item.get("condition") else ""
+    if item.get("type") == "jump":
+        return f"the{' conditional' if condition else ''} jump{condition}"
+    return f'the choice{condition} "{item.get("text", "")}"'
+
 def validate_graph_integrity(ast):
     diagnostics = list(ast.get("diagnostics", []))
+    bindings = index_variables(ast.get("variables", []))
     # US-34: Validate variable initial values
     for variable in ast.get("variables", []):
         name = variable["name"]
@@ -54,7 +65,9 @@ def validate_graph_integrity(ast):
             if isinstance(target, str) and target not in seen:
                 diagnostics.append({"severity": "error", "line": item["source_line"],
                     "node_id": node["id"], "field": field,
-                    "message": f'Target node {target} does not exist in this document.'})
+                    "message": (f"Target node {target} does not exist in this document: "
+                                f"{_command(item)} points to a missing node. "
+                                f"Add '# {target}' or change the target.")})
         for position, choice in enumerate(node.get("choices", [])):
             text = choice.get("text")
             if isinstance(text, str) and not text.strip():
@@ -64,20 +77,7 @@ def validate_graph_integrity(ast):
                     "message": "A choice must have nonblank text."})
             # US-34 AC5: Validate choice effect types
             for effect in choice.get("effects", []):
-                variable = None
-
-                # Find a matching global variable
-                for var in ast.get("variables", []):
-                    if var["name"] == effect["var"] and var["scope"] == "global":
-                        variable = var
-
-                # A matching local variable takes priority
-                for var in ast.get("variables", []):
-                    if (var["name"] == effect["var"]
-                        and var["scope"] == "local"
-                        and var.get("node_id") == node["id"]):
-                        variable = var
-
+                variable = resolve_variable(bindings, node["id"], effect["var"])
                 if variable is None:
                     diagnostics.append({
                         "severity": "error",

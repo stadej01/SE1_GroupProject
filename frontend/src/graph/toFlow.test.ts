@@ -318,3 +318,21 @@ test("a 12,000-node conversation maps without recursion overflow", () => {
     mapped.nodes.at(-1)!.position.x > mapped.nodes[0].position.x
   );
 });
+
+test("a node's loop to itself hugs the node once neighbours are out of the way", async () => {
+  const { selfLoopObstacles, loopClearance, LOOP_MARGIN } = await import("./toFlow");
+  const own = { x: 0, y: 0, width: 240, height: 96 };
+  const close = { x: 0, y: 96 + 48, width: 240, height: 96 };      // stacked by the layout
+  const far = { x: 0, y: 96 + 200, width: 240, height: 96 };       // dragged well clear
+  const aside = { x: 400, y: 120, width: 240, height: 96 };        // another column
+  // A neighbour too close for the loop and its label: route below it, as before.
+  assert.deepEqual(selfLoopObstacles([own, close, aside], own, false), [own, close]);
+  // A distant neighbour or one in another column does not pull the loop away from its node.
+  const alone = selfLoopObstacles([own, far, aside], own, false);
+  assert.deepEqual(alone, [own]);
+  assert.equal(loopClearance(alone, own.x, own.x + own.width), own.y + own.height + LOOP_MARGIN);
+  // Moving the node moves the loop by the same amount.
+  const moved = { ...own, y: own.y - 81 };
+  assert.equal(loopClearance(selfLoopObstacles([moved, far], moved, false), moved.x, moved.x + moved.width),
+    moved.y + moved.height + LOOP_MARGIN);
+});

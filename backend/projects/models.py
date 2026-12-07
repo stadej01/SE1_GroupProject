@@ -17,6 +17,18 @@ class Project(models.Model):
     revision = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    # The last successful save, including saves that only move nodes. Null: never saved.
+    saved_at = models.DateTimeField(null=True, blank=True)
+    saved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    # A small copy of the graph for the home page thumbnail.
+    # Nullable, so older code that shares the database can still create projects.
+    preview = models.JSONField(default=dict, blank=True, null=True)
 
     class Meta:
         constraints = [

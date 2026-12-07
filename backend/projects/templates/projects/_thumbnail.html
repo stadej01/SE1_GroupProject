@@ -1,0 +1,21 @@
+{% if thumbnail %}
+<span class="thumb" aria-hidden="true">
+  <svg viewBox="{{ thumbnail.view_box }}" preserveAspectRatio="xMidYMid meet" focusable="false">
+    {% for edge in thumbnail.edges %}<path d="{{ edge.d }}" fill="none" stroke="{{ edge.stroke }}" stroke-width="3"{% if edge.dashed %} stroke-dasharray="4 9" stroke-linecap="round"{% endif %}/>{% endfor %}
+    {% for node in thumbnail.nodes %}
+    <g transform="translate({{ node.x }} {{ node.y }})">
+      {% if node.start %}<text x="0" y="-10" font-family="Hanken Grotesk, sans-serif" font-size="15" font-weight="700" letter-spacing="1" fill="#176345">START</text>{% endif %}
+      <rect width="{{ node.w }}" height="{{ node.h }}" rx="8" fill="#fff" stroke="#d4d4d8" stroke-width="2"/>
+      <rect width="8" height="{{ node.h }}" rx="4" fill="{{ node.color }}"/>
+      <text x="22" y="{% if node.summary %}32{% else %}43{% endif %}" font-family="Hanken Grotesk, sans-serif" font-size="19" font-weight="600" fill="#0e1822">{{ node.id|truncatechars:19 }}</text>
+      {% if node.summary %}<text x="22" y="55" font-family="Hanken Grotesk, sans-serif" font-size="14" fill="#46566a">{{ node.summary|truncatechars:27 }}</text>{% endif %}
+    </g>
+    {% endfor %}
+  </svg>
+</span>
+{% else %}
+<span class="thumb thumb-empty" aria-hidden="true">
+  <svg width="40" height="40" viewBox="0 0 28 28"><rect x="2" y="10" width="9" height="8" rx="2" fill="none" stroke="#7d8b9a" stroke-width="1.6" stroke-dasharray="2 2.4"/><path d="M11 14 H15 M15 14 C18 14 18 7 22 7 M15 14 C18 14 18 21 22 21" stroke="#7d8b9a" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-dasharray="2 2.4"/></svg>
+  <span>No graph yet</span>
+</span>
+{% endif %}

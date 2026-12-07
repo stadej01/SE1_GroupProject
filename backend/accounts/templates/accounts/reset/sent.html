@@ -1,0 +1,8 @@
+{% extends "accounts/reset/base.html" %}
+{% block title %}Check your email · Dialogue editor{% endblock %}
+{% block card %}
+  {% include "accounts/reset/icon.html" with name="mail" only %}
+  <h1 id="reset-title">Check your email</h1>
+  <p class="reset-intro">If {% if email %}<strong>{{ email }}</strong> has an account{% else %}you used an email address with an account{% endif %}, a reset link is on its way. The link works for one hour.</p>
+  <a class="reset-action secondary" href="{% url 'accounts:password_reset' %}">Use a different email</a>
+{% endblock %}

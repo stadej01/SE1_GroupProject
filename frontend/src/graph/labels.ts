@@ -1,4 +1,4 @@
-import { loopClearance, loopPath, verticalLoopPath, type Box } from "./toFlow";
+import { loopClearance, loopPath, selfLoopObstacles, verticalLoopPath, type Box } from "./toFlow";
 
 export interface Point { x: number; y: number }
 
@@ -35,7 +35,11 @@ const PAD_X = 14;
 const PAD_Y = 6;
 export const BESIDE_GAP = 6;
 
-export function labelSize(text: string, rotated = false, maxWidth = LABEL_MAX_WIDTH): { width: number; height: number } {
+/** Height of the rule under a label's `[if …]` line, with its padding and margin. */
+const CONDITION_RULE = 5;
+const CONDITION_PREFIX = /^\s*(\[if\s[^\]]*\])\s*/;
+
+function wrapText(text: string, maxWidth: number): { width: number; lines: number } {
   const words = text.trim().split(/\s+/);
   const longestWord = words.reduce((length, word) => Math.max(length, word.length), 0);
   const width = Math.max(longestWord * CHAR_WIDTH + PAD_X, Math.min(maxWidth, text.length * CHAR_WIDTH + PAD_X));
@@ -48,7 +52,17 @@ export function labelSize(text: string, rotated = false, maxWidth = LABEL_MAX_WI
     }
     used += (used ? CHAR_WIDTH : 0) + wordWidth;
   }
-  const height = lines * LINE_HEIGHT + PAD_Y;
+  return { width, lines };
+}
+
+export function labelSize(text: string, rotated = false, maxWidth = LABEL_MAX_WIDTH): { width: number; height: number } {
+  // An `[if …]` prefix is drawn on its own line(s) above a rule, then the rest.
+  const prefix = CONDITION_PREFIX.exec(text);
+  const parts = prefix ? [prefix[1], text.slice(prefix[0].length)].filter(part => part.trim()) : [text];
+  const wrapped = parts.map(part => wrapText(part, maxWidth));
+  const width = Math.max(...wrapped.map(part => part.width));
+  const lines = wrapped.reduce((total, part) => total + part.lines, 0);
+  const height = lines * LINE_HEIGHT + PAD_Y + (wrapped.length > 1 ? CONDITION_RULE : 0);
   return rotated ? { width: height, height: width } : { width, height };
 }
 
@@ -137,8 +151,10 @@ function handles(s: Box, t: Box, vertical: boolean): [number, number, number, nu
     : [s.x + s.width, s.y + s.height / 2, t.x, t.y + t.height / 2];
 }
 
-function loopCorners(all: Box[], link: LabelledLink, s: Box, t: Box, vertical: boolean) {
+function loopCorners(boxes: Box[], link: LabelledLink, s: Box, t: Box, vertical: boolean) {
   const [sx, sy, tx, ty] = handles(s, t, vertical);
+  // A node's loop back to itself clears only that node and close neighbours, so it follows the node when dragged.
+  const all = link.source === link.target ? selfLoopObstacles(boxes, s, vertical, link.lane) : boxes;
   return (vertical
     ? verticalLoopPath(all, sx, sy, tx, ty, link.lane)
     : loopPath(sx, sy, tx, ty, loopClearance(all, tx, sx, link.lane), link.lane)).points;

@@ -73,6 +73,13 @@
           "condition": null,
           "line_id": "chc_mrc_004"
         }
+      ],
+      "auto_jump": [
+        {
+          "target": "Node_Merchant_Annoyed",
+          "condition": "talk_count > 5",
+          "sequence_index": 4
+        }
       ]
     },
     {
@@ -94,7 +101,14 @@
           "condition": null
         }
       ],
-      "choices": []
+      "choices": [],
+      "auto_jump": [
+        {
+          "target": "Node_Exit",
+          "condition": null,
+          "sequence_index": 1
+        }
+      ]
     },
     {
       "id": "Node_Buy_Dagger",
@@ -129,7 +143,8 @@
           "condition": null,
           "line_id": "chc_mrc_021"
         }
-      ]
+      ],
+      "auto_jump": []
     },
     {
       "id": "Node_Hand_In_Quest",
@@ -150,7 +165,14 @@
           "condition": null
         }
       ],
-      "choices": []
+      "choices": [],
+      "auto_jump": [
+        {
+          "target": "Node_Merchant_Greeting",
+          "condition": null,
+          "sequence_index": 1
+        }
+      ]
     },
     {
       "id": "Node_Browse_Shop",
@@ -179,7 +201,8 @@
           "condition": null,
           "line_id": "chc_mrc_041"
         }
-      ]
+      ],
+      "auto_jump": []
     },
     {
       "id": "Node_Exit",
@@ -192,7 +215,8 @@
           "line_id": "dlg_mrc_050"
         }
       ],
-      "choices": []
+      "choices": [],
+      "auto_jump": []
     }
   ]
 }

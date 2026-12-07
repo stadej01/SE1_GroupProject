@@ -1,114 +1,74 @@
-{% extends "accounts/base.html" %}
-{% load static team_display %}
-{% block title %}Members of {{ team.name }} · Dialogue editor{% endblock %}
-{% block messages %}{% endblock %}
-{% block content %}
-<nav class="team-breadcrumb" aria-label="Breadcrumb"><a href="{{ home_url }}">Projects</a><span aria-hidden="true">/</span><span aria-current="page">{{ team.name }}</span></nav>
-<h1 class="page-title">Team members</h1>
-{% if error %}<p class="error-banner" role="alert">{{ error }}</p>{% endif %}
-<div class="home-grid">
-  <section class="panel" aria-labelledby="members-heading">
-    <div class="members-heading">
-      <h2 id="members-heading">Members ({{ memberships|length }})</h2>
-      {% if messages %}<div role="status" class="member-feedback">{% for message in messages %}<p data-highlight="{{ message.extra_tags }}">{{ message }}</p>{% endfor %}</div>{% endif %}
-    </div>
-    <ul class="members">
+{% extends "projects/workspace.html" %}{% load ui workspace %}
+{% block title %}Members of {{ team.name }} · Dialogue Scripting Tool{% endblock %}
+{% block sidebar %}{% workspace_sidebar current_team_id=team.pk section="members" %}{% endblock %}
+{% block main %}
+<div class="page-head">
+  <div class="page-title">
+    <span class="team-avatar team-avatar-lg" style="background: {{ team.pk|team_color }}" aria-hidden="true">{{ team.name|initials }}</span>
+    <h1 class="truncate" title="{{ team.name }}">{{ team.name }}</h1>
+  </div>
+  <div class="page-actions">
+    <button id="add-members-button" class="btn btn-primary" type="button" data-dialog-open="add-members-dialog">Add members</button>
+  </div>
+</div>
+<div class="tabs-row">{% include "projects/_team_tabs.html" with section="members" member_count=memberships|length %}</div>
+{% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
+<section aria-labelledby="members-heading">
+  <h2 id="members-heading" class="visually-hidden">Members ({{ memberships|length }})</h2>
+  <ul class="members" role="list">
       {% for membership in memberships %}
       {% with member=membership.user %}
-      <li id="member-{{ membership.pk }}">
-        <span class="member-avatar" aria-hidden="true">{{ member.display_name|initials }}</span>
-        <div class="member">
-          <span class="member-name">{{ member.display_name }}{% if member.pk == user.pk %}<span class="you">You</span>{% endif %}</span>
-          <span class="member-email">{{ member.email }}</span>
+      <li class="member-row">
+        <span class="avatar avatar-lg" aria-hidden="true">{{ member.display_name|initials }}</span>
+        <div class="member-text">
+          <div class="member-line"><span class="member-name truncate" title="{{ member.display_name }}">{{ member.display_name }}</span>{% if member.pk == user.pk %}<span class="badge you">You</span>{% endif %}</div>
+          <span class="member-email truncate" title="{{ member.email }}">{{ member.email }}</span>
         </div>
         <div class="member-action">
           {% if member.pk == user.pk %}
           <form method="post" action="{% url 'teams:leave' team.pk %}" data-confirm-title="Leave {{ team.name }}?" data-confirm-body="You will lose access to this team{% if project_count %} and its {{ project_count }} project{{ project_count|pluralize }}{% endif %}. Copy any unsaved work before leaving." data-confirm-button="Leave team">
             {% csrf_token %}
-            <button class="danger" type="submit"{% if memberships|length == 1 %} disabled aria-describedby="last-member-note"{% endif %}>Leave team</button>
+            <button class="btn btn-sm btn-danger-quiet" type="submit"{% if memberships|length == 1 %} disabled aria-describedby="last-member-note"{% endif %}>Leave team</button>
           </form>
-          {% if memberships|length == 1 %}<span id="last-member-note" class="muted">A team needs at least one member.</span>{% endif %}
+          {% if memberships|length == 1 %}<span id="last-member-note" class="member-note">A team needs at least one member.</span>{% endif %}
           {% else %}
           <form method="post" action="{% url 'teams:remove-member' team.pk member.pk %}" data-confirm-title="Remove {{ member.display_name }}?" data-confirm-body="{{ member.email }} will lose access to {{ team.name }}{% if project_count %} and its {{ project_count }} project{{ project_count|pluralize }}{% endif %}. Their open editor will keep their draft." data-confirm-button="Remove member">
             {% csrf_token %}
-            <button class="danger" type="submit" aria-label="Remove {{ member.display_name }}">Remove</button>
+            <button class="btn btn-sm btn-danger-quiet" type="submit" aria-label="Remove {{ member.display_name }}">Remove</button>
           </form>
           {% endif %}
         </div>
       </li>
       {% endwith %}
       {% endfor %}
-    </ul>
-  </section>
-  <section class="panel" aria-labelledby="add-member-heading">
-    <h2 id="add-member-heading">Add member</h2>
-    <form method="post" action="{% url 'teams:add-member' team.pk %}" novalidate>
-      {% csrf_token %}
-      {{ form.non_field_errors }}
-      {% include "teams/form_field.html" with field=form.email only %}
-      {% if unknown_email %}
-      <div id="signup-help">
-        <a id="signup-link" href="{% url 'accounts:register' %}">Sign-up link</a>
-        <button type="button" id="copy-signup" hidden>Copy sign-up link</button>
-        <span id="signup-feedback" role="status"></span>
-        <div id="signup-manual" hidden><label for="signup-url">Copy this sign-up link</label><input id="signup-url" readonly></div>
+  </ul>
+</section>
+{% endblock %}
+
+{% block dialogs %}
+<dialog id="add-members-dialog" class="dialog" aria-labelledby="add-members-title" aria-describedby="add-members-help" data-people-url="{% url 'teams:people' team.pk %}" data-signup-url="{% url 'accounts:register' %}"{% if form.errors %} data-open-on-load{% endif %}>
+  <form class="dialog-body" method="post" action="{% url 'teams:add-member' team.pk %}" novalidate>
+    {% csrf_token %}
+    <div class="dialog-head dialog-head-center">
+      <svg class="dialog-icon" width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><circle cx="15" cy="12" r="5.5" stroke="#0E1822" stroke-width="1.8" fill="none"/><path d="M5 29 C 6 22, 11 19.5, 15 19.5 C 17.5 19.5, 20 20.3, 21.8 22" stroke="#0E1822" stroke-width="1.8" fill="none" stroke-linecap="round"/><circle cx="27" cy="26" r="6" fill="#FF5A1F"/><path d="M27 23 V29 M24 26 H30" stroke="#0E1822" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <h2 id="add-members-title" class="dialog-title">Add members</h2>
+      <p id="add-members-help" class="dialog-text">Add people who already have an account. Every member can open and save this team's projects.</p>
+    </div>
+    <div class="field">
+      <label for="member-search" class="visually-hidden">Name or email</label>
+      <div class="people-box">
+        <svg class="search-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" stroke="#46566A" stroke-width="1.6" fill="none"/><path d="M11 11 L14 14" stroke="#46566A" stroke-width="1.6" stroke-linecap="round"/></svg>
+        {% for email in form.email.value %}{% if email %}<span class="chip"><span class="avatar" aria-hidden="true">{{ email|initials }}</span><span class="truncate" title="{{ email }}">{{ email }}</span><input type="hidden" name="email" value="{{ email }}"><button type="button" aria-label="Remove {{ email }} from the list">×</button></span>{% endif %}{% endfor %}
+        <input id="member-search" type="text" role="combobox" aria-expanded="false" aria-controls="people-results" aria-autocomplete="list" autocomplete="off" placeholder="Search by name or email" aria-describedby="add-members-error">
       </div>
-      {% endif %}
-      <button class="primary" type="submit">Add member</button>
-    </form>
-    {% if suggestions %}
-    <section class="teammate-suggestions" aria-labelledby="suggestions-heading" hidden>
-      <h3 id="suggestions-heading">From your other teams</h3>
-      <div class="suggestion-list">{% for person in suggestions %}
-        <button type="button" data-member-email="{{ person.email }}"><strong>{{ person.display_name }}</strong><span class="member-email">{{ person.email }}</span></button>
-      {% endfor %}</div>
-    </section>
-    {% endif %}
-  </section>
-</div>
-<dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-body">
-  <h2 id="confirm-title"></h2>
-  <p id="confirm-body"></p>
-  <div class="dialog-actions">
-    <button id="confirm-cancel" type="button" autofocus>Cancel</button>
-    <button id="confirm-submit" class="danger-primary" type="button"></button>
-  </div>
+      <ul id="people-results" class="people-list" role="listbox" aria-label="Matching people" hidden></ul>
+      <div id="add-members-error" class="field-error" role="alert">{% for error in form.email.errors %}<span>{{ error }}</span>{% endfor %}{% for error in form.non_field_errors %}<span>{{ error }}</span>{% endfor %}</div>
+      <p id="people-status" class="visually-hidden" role="status"></p>
+    </div>
+    <div class="dialog-actions-stack">
+      <button id="add-members-submit" class="btn btn-primary" type="submit">Add members</button>
+      <button class="btn" type="button" data-dialog-close>Cancel</button>
+    </div>
+  </form>
 </dialog>
-<script src="{% static 'teams/members.js' %}" defer></script>
-<script>
-  (() => {
-    // Removing or leaving asks first. Without this script the forms still post directly.
-    const dialog = document.getElementById("confirm-dialog");
-    const submit = document.getElementById("confirm-submit");
-    let pending = null;
-    for (const form of document.querySelectorAll("form[data-confirm-title]")) {
-      form.addEventListener("submit", event => {
-        if (form.dataset.confirmed === "true") return;
-        event.preventDefault();
-        pending = form;
-        document.getElementById("confirm-title").textContent = form.dataset.confirmTitle;
-        document.getElementById("confirm-body").textContent = form.dataset.confirmBody;
-        submit.textContent = form.dataset.confirmButton;
-        dialog.showModal();
-      });
-    }
-    document.getElementById("confirm-cancel").addEventListener("click", () => dialog.close());
-    dialog.addEventListener("close", () => {
-      if (pending && pending.dataset.confirmed !== "true") pending.querySelector("button").focus();
-    });
-    submit.addEventListener("click", () => {
-      if (!pending) return;
-      pending.dataset.confirmed = "true";
-      submit.disabled = true;
-      dialog.close();
-      pending.requestSubmit();
-    });
-    // The Back button can restore this page after a confirmed form left it.
-    window.addEventListener("pageshow", event => {
-      if (!event.persisted) return;
-      submit.disabled = false;
-      for (const form of document.querySelectorAll("form[data-confirmed]")) delete form.dataset.confirmed;
-    });
-  })();
-</script>
 {% endblock %}

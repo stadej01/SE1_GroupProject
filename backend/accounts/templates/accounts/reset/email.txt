@@ -1,0 +1,11 @@
+{% autoescape off %}Hi {{ user.display_name }},
+
+We got a request to reset the password for your Dialogue editor account.
+
+Reset password:
+{{ protocol }}://{{ domain }}{% url 'accounts:password_reset_confirm' uidb64=uid token=token %}
+
+This link works for one hour and can be used once.
+
+If you didn't ask for this, ignore this email. Your password stays the same.
+{% endautoescape %}

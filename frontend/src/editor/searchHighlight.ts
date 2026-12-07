@@ -1,3 +1,4 @@
+import type { Diagnostic } from "../graph/contract";
 import { paintedSegments } from "./highlight";
 import type { SearchMatch } from "./search";
 
@@ -19,7 +20,7 @@ export function mountSearchHighlight(source: HTMLTextAreaElement, gutter: HTMLEl
   }
   source.addEventListener("scroll", position);
   new ResizeObserver(position).observe(source);
-  return (active: SearchMatch | null, hits: SearchMatch[]) => {
+  return (active: SearchMatch | null, hits: SearchMatch[], problems: ReadonlyMap<number, Diagnostic["severity"]>) => {
     const byLine = new Map<number, SearchMatch[]>();
     for (const hit of hits) {
       if (hit.line === null) continue;
@@ -33,6 +34,12 @@ export function mountSearchHighlight(source: HTMLTextAreaElement, gutter: HTMLEl
     if (active?.line) gutter.children[active.line - 1]?.classList.add("current-line");
     for (const [i, text] of lines.entries()) {
       const line = document.createElement("div");
+      const severity = problems.get(i + 1);
+      const number = gutter.children[i] as HTMLElement | undefined;
+      if (severity) {
+        line.dataset.severity = severity;
+        if (number) number.dataset.severity = severity;
+      } else if (number?.hasAttribute("data-severity")) number.removeAttribute("data-severity");
       if (active?.line === i + 1) line.className = "current-line";
       for (const part of paintedSegments(text, byLine.get(i + 1) ?? [], active)) {
         if (!part.color && !part.hit) { line.append(part.text); continue; }

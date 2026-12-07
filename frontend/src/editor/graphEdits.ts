@@ -1,5 +1,7 @@
 import type { GraphNode, GraphEdge, EdgeKind } from "../graph/contract";
 
+export const lineIdSuffix = /\s*<!--\s*#line:[\w-]+\s*-->\s*$/;
+
 /** Locate a node by stable ID in the current pending snapshot. */
 export function locateNode(source: string, id: string): Pick<GraphNode, "source_line" | "source_end_line" | "dialogue_lines"> {
   const lines = source.split("\n");
@@ -9,14 +11,16 @@ export function locateNode(source: string, id: string): Pick<GraphNode, "source_
   let end = start + 1;
   while (end < lines.length && !/^#\s+\w+\s*$/.test(lines[end])) end++;
   const dialogue_lines = lines.slice(start, end).flatMap((line, i) => {
-    const match = /^([\w ]+):\s+(.+?)(?:\s*<!--.*)?$/.exec(line);
+    const match = /^(\w[\w ]*?):\s+(.+)$/.exec(line.trim().replace(lineIdSuffix, ""));
     return match ? [{ speaker: match[1], text: match[2], source_line: start + i + 1 }] : [];
   });
   return { source_line: start + 1, source_end_line: end, dialogue_lines };
 }
 
 export function appendNode(source: string, id: string, speaker: string, dialogue: string): string {
-  return source.trimEnd() + `\n\n# ${id}\n${speaker}: ${dialogue}\n`;
+  const node = `# ${id}\n${speaker}: ${dialogue}\n`;
+  // An empty project's first node starts at the top of the Markdown.
+  return source.trim() ? `${source.trimEnd()}\n\n${node}` : node;
 }
 
 /** Replace the document-level starting node directives. */
@@ -72,8 +76,8 @@ export function removeConnection(source: string, edge: GraphEdge): string {
       if (match && match[2] === (edge.label ?? "") && match[3] === edge.target &&
           (match[1] ?? null) === (edge.condition ?? null)) candidates.push(i);
     } else {
-      const match = /^(?:\[if\s+([^\]]+?)\]\s*)?<<jump:\s*(\w+)\s*>>\s*$/.exec(line);
-      if (match && match[2] === edge.target && (match[1] ?? null) === (edge.condition ?? null)) candidates.push(i);
+      const match = /^(?:\[if\s+([^\]]+?)\]\s*)?(?:<<jump:\s*(\w+)\s*>>|jump:\s*(\w+))\s*$/.exec(line);
+      if (match && (match[2] ?? match[3]) === edge.target && (match[1] ?? null) === (edge.condition ?? null)) candidates.push(i);
     }
   }
   if (!candidates.length) throw new Error(`Connection ${edge.source} → ${edge.target} was not found in the pending Markdown.`);

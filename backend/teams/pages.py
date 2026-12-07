@@ -1,13 +1,13 @@
 """Team pages: create a team, and view, add, remove, or leave its members."""
 
 from django.contrib import messages
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from accounts.token_cookie import token_login_required
-from projects.pages import home_response
+from projects.pages import home_response, library_url
 
 from . import services
 from .forms import AddMemberForm, NewTeamForm
@@ -15,7 +15,7 @@ from .models import Team
 
 
 def home_team_url(team_id):
-    return f"{reverse('pages:home')}#team-{team_id}"
+    return library_url(team_id)
 
 
 def forbidden(request):
@@ -65,6 +65,13 @@ def detail(request, team_id):
     return team_response(request, team)
 
 
+def joined_names(names):
+    """'A', 'A and B', or 'A, B, and C'."""
+    if len(names) < 3:
+        return " and ".join(names)
+    return f"{', '.join(names[:-1])}, and {names[-1]}"
+
+
 @token_login_required
 @require_POST
 def add_member(request, team_id):
@@ -75,17 +82,29 @@ def add_member(request, team_id):
     if not form.is_valid():
         return team_response(request, team, form=form, status=400)
     try:
-        membership = services.add_member(request.user, team.pk, form.cleaned_data["email"])
+        added = services.add_members(request.user, team.pk, form.cleaned_data["email"])
     except services.NotAMember:
         return forbidden(request)
-    except services.UnknownEmail:
-        form.add_error("email", "No account uses this email. Send them the sign-up link first.")
-        return team_response(request, team, form=form, status=400, unknown_email=True)
-    except services.AlreadyMember as duplicate:
-        form.add_error("email", str(duplicate))
+    except services.AddMembersRefused as refused:
+        form.add_error("email", [str(problem) for problem in refused.problems])
         return team_response(request, team, form=form, status=400)
-    messages.success(request, f"Added {membership.user.display_name}.", extra_tags=f"member-{membership.pk}")
+    messages.success(request, f"Added {joined_names([user.display_name for user in added])}.")
     return redirect("teams:detail", team_id=team.pk)
+
+
+@never_cache
+@token_login_required
+@require_GET
+def people(request, team_id):
+    """People to suggest in the add-members dialog, as JSON."""
+    team = Team.objects.filter(pk=team_id).first()
+    if team is None:
+        return JsonResponse({"detail": "Not found."}, status=404)
+    if not team.has_member(request.user):
+        return JsonResponse({"detail": "You are not a member of this team."}, status=403)
+    return JsonResponse(
+        {"people": services.find_people(request.user, team, request.GET.get("q", ""))}
+    )
 
 
 def _remove(request, team, user_id):
