@@ -6,6 +6,7 @@ app_name = "pages"
 
 urlpatterns = [
     path("", pages.home, name="home"),
+    path("tutorial/", pages.tutorial, name="tutorial"),
     path("recent/", pages.recent, name="recent"),
     path("search/", pages.search, name="search"),
     path("projects/new/", pages.create, name="create"),

@@ -17,6 +17,7 @@ interface Options {
   panel: HTMLElement;
   trigger: HTMLButtonElement;
   getSource(): string;
+  onOpenChange(open: boolean): void;
   prepare(source: string): Promise<PlaytestPreparation>;
   onRun(run: PlaytestRun | null): void;
   onPreview(choice: PlaytestChoice | null): void;
@@ -71,6 +72,7 @@ export function mountPlaytest(options: Options) {
     previewedEdge = null;
     state = { kind: "loading" };
     panel.hidden = !open;
+    options.onOpenChange(open);
     (open ? panel : trigger).focus({ preventScroll: true });
     render();
     options.onRun(null);

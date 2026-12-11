@@ -36,6 +36,8 @@ test("search and graph logic stays free of React and the page, so node --test ca
 });
 
 test("the page mounts search in one place, and the graph depends on no search panel code", () => {
+  assert.deepEqual(importersOf("editor/syntaxGuideController"), ["main"]);
+  assert.deepEqual(importersOf("editor/SyntaxGuidePanel"), ["editor/syntaxGuideController"]);
   assert.deepEqual(importersOf("editor/searchController"), ["main"]);
   assert.deepEqual(importersOf("editor/SearchSidebar"), ["editor/searchController"]);
   assert.deepEqual(importersOf("editor/searchHighlight"), ["editor/searchController"]);
