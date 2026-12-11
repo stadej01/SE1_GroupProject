@@ -131,12 +131,31 @@ def create(request):
 @token_login_required
 @ensure_csrf_cookie
 @require_GET
+def tutorial(request):
+    return render(request, "editor/index.html", {
+        "tutorial": True,
+        "revision": 0,
+        "assets": frontend_assets(),
+        "csrf_cookie_name": settings.CSRF_COOKIE_NAME,
+        "login_url": reverse("accounts:login"),
+        "home_url": reverse("pages:home"),
+        "sync_url": reverse("sync"),
+        "continuity_url": reverse("continuity"),
+        "user_id": request.user.pk,
+    })
+
+
+@never_cache
+@token_login_required
+@ensure_csrf_cookie
+@require_GET
 def project(request, project_id):
     project = get_object_or_404(Project.objects.select_related("team"), pk=project_id)
     if not project.team.has_member(request.user):
         return render(request, "projects/forbidden.html", status=403)
     return render(request, "editor/index.html", {
         "project": project,
+        "tutorial_url": reverse("pages:tutorial"),
         "revision": project.revision,
         "assets": frontend_assets(),
         "csrf_cookie_name": settings.CSRF_COOKIE_NAME,

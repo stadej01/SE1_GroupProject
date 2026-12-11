@@ -12,6 +12,7 @@ export function mountSearch(options: {
   gutter: HTMLElement;
   pendingMarkdown(): string | null;
   onOpen(): void;
+  onClose(): void;
   onSelect(selection: SearchSelection): void;
 }) {
   const { trigger, panel, source } = options;
@@ -46,6 +47,7 @@ export function mountSearch(options: {
     setOpen(false);
     refresh();
     trigger.focus();
+    options.onClose();
   }
   trigger.addEventListener("click", () => panel.hidden ? controller.open() : close());
 

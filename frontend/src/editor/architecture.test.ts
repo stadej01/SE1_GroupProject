@@ -28,7 +28,7 @@ function imports(file: string) {
 const importersOf = (target: string) => sourceFiles().filter(file => imports(file).includes(target)).map(moduleName);
 
 test("search and graph logic stays free of React and the page, so node --test can run it", () => {
-  const pure = ["editor/highlight", "editor/search", "editor/graphSearch", "graph/labels", "graph/toFlow", "graph/contract"];
+  const pure = ["editor/highlight", "editor/search", "editor/graphSearch", "editor/syntaxGuide", "editor/practiceSheets", "graph/labels", "graph/toFlow", "graph/contract"];
   for (const name of pure) {
     const outside = imports(join(src, name + ".ts")).filter(target => !pure.includes(target));
     assert.deepEqual(outside, [], `${name} may import only ${pure.join(", ")}`);
@@ -36,6 +36,8 @@ test("search and graph logic stays free of React and the page, so node --test ca
 });
 
 test("the page mounts search in one place, and the graph depends on no search panel code", () => {
+  assert.deepEqual(importersOf("editor/syntaxGuideController"), ["main"]);
+  assert.deepEqual(importersOf("editor/SyntaxGuidePanel"), ["editor/syntaxGuideController"]);
   assert.deepEqual(importersOf("editor/searchController"), ["main"]);
   assert.deepEqual(importersOf("editor/SearchSidebar"), ["editor/searchController"]);
   assert.deepEqual(importersOf("editor/searchHighlight"), ["editor/searchController"]);

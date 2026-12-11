@@ -56,14 +56,14 @@ function clearRatio(): void {
   catch { /* Nothing to clear. */ }
 }
 
-export function mountPanelDivider(workspace: HTMLElement, divider: HTMLElement, searchPanel: HTMLElement, playtestPanel: HTMLElement): void {
+export function mountPanelDivider(workspace: HTMLElement, divider: HTMLElement, searchPanel: HTMLElement, playtestPanel: HTMLElement, guidePanel: HTMLElement): void {
   const stacked = window.matchMedia(STACKED_LAYOUT);
   let ratio = readRatio();
   let grabOffset: number | null = null;
   let moved = false;
 
   const available = () => workspace.clientWidth - divider.offsetWidth;
-  const space = () => available() - Math.max(searchPanel.offsetWidth, playtestPanel.offsetWidth);
+  const space = () => available() - Math.max(searchPanel.offsetWidth, guidePanel.offsetWidth, guidePanel.hidden ? playtestPanel.offsetWidth : 0);
   const baseWidth = () => playtestPanel.hidden ? available() : space();
   // The playtest layout gives a larger share of its remaining width to the graph.
   const defaultRatio = () => playtestPanel.hidden ? DEFAULT_SOURCE_RATIO : 22 / 74;
@@ -121,6 +121,7 @@ export function mountPanelDivider(workspace: HTMLElement, divider: HTMLElement, 
 
   const resize = new ResizeObserver(apply);
   resize.observe(workspace);
+  resize.observe(guidePanel);
   resize.observe(searchPanel);
   resize.observe(playtestPanel);
   stacked.addEventListener("change", apply);

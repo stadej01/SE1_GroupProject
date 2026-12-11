@@ -3,30 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% if project %}{{ project.name }} · {% endif %}Dialogue Scripting Tool</title>
+  <title>{% if tutorial %}Tutorial · {% elif project %}{{ project.name }} · {% endif %}Dialogue Scripting Tool</title>
   {% for stylesheet in assets.styles %}<link rel="stylesheet" href="{{ stylesheet }}">{% endfor %}
 </head>
 <body class="editor-page">
-  <main id="editor" class="editor" data-sync-url="{{ sync_url }}" data-save-url="{{ save_url }}" data-continuity-url="{{ continuity_url }}"{% if export_url %} data-export-url="{{ export_url }}"{% endif %} data-open-url="{{ open_url }}" data-revision="{{ revision }}" data-csrf-cookie="{{ csrf_cookie_name }}"{% if login_url %} data-login-url="{{ login_url }}"{% endif %}{% if comments_url %} data-comments-url="{{ comments_url }}" data-user-id="{{ user_id }}"{% endif %}>
+  <main id="editor" class="editor" {% if tutorial %}data-tutorial {% endif %}{% if tutorial_url %}data-tutorial-url="{{ tutorial_url }}" {% endif %}{% if user_id %}data-user-id="{{ user_id }}" {% endif %}data-sync-url="{{ sync_url }}"{% if save_url %} data-save-url="{{ save_url }}"{% endif %} data-continuity-url="{{ continuity_url }}"{% if export_url %} data-export-url="{{ export_url }}"{% endif %}{% if open_url %} data-open-url="{{ open_url }}"{% endif %} data-revision="{{ revision }}" data-csrf-cookie="{{ csrf_cookie_name }}"{% if login_url %} data-login-url="{{ login_url }}"{% endif %}{% if comments_url %} data-comments-url="{{ comments_url }}"{% endif %}>
     <header class="editor-bar">
       <svg class="editor-mark" width="24" height="24" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="10" width="9" height="8" rx="2" fill="#0E1822"/><path d="M11 14 H15 M15 14 C18 14 18 7 22 7 M15 14 C18 14 18 21 22 21" stroke="#0E1822" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="23.5" cy="7" r="2.6" fill="#FF5A1F"/><circle cx="23.5" cy="21" r="2.6" fill="#0E1822"/></svg>
-      {% if project %}
+      {% if project or tutorial %}
       <nav class="crumbs" aria-label="Project navigation">
         <a id="back-to-projects" class="crumb-back" href="{{ home_url }}">← <span class="crumb-back-text">Projects</span></a>
         <span class="crumb-sep" aria-hidden="true">/</span>
-        <span id="project-team" class="crumb-team truncate" title="{{ project.team.name }}"><span class="visually-hidden">Team: </span>{{ project.team.name }}</span>
+        {% if project %}<span id="project-team" class="crumb-team truncate" title="{{ project.team.name }}"><span class="visually-hidden">Team: </span>{{ project.team.name }}</span>
         <span class="crumb-sep" aria-hidden="true">/</span>
-        <h1 class="crumb-project truncate" title="{{ project.name }}">{{ project.name }}</h1>
+        <h1 class="crumb-project truncate" title="{{ project.name }}">{{ project.name }}</h1>{% else %}<h1 class="crumb-project">Tutorial</h1>{% endif %}
       </nav>
       {% else %}
       <h1 class="crumb-project truncate">Dialogue editor</h1>
       {% endif %}
       <button id="find-dialogue" class="btn btn-ghost btn-icon" type="button" aria-label="Find in dialogue" aria-expanded="false" aria-pressed="false" title="Find in dialogue (Ctrl/⌘+F)" aria-controls="dialogue-search" disabled><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
       <button id="playtest-trigger" class="btn" type="button" aria-controls="playtest-panel" aria-expanded="false" disabled><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg><span data-playtest-label>Playtest</span></button>
-      <span id="save-status" class="save-status" role="status" data-state="busy">{% if open_url %}Opening project…{% else %}Draft loaded{% endif %}</span>
+      <span id="save-status" class="save-status" role="status" data-state="busy">{% if tutorial %}Practice sheet{% elif open_url %}Opening project…{% else %}Draft loaded{% endif %}</span>
       {% if export_url %}<button id="export-button" class="btn" type="button" disabled>Export JSON</button>{% endif %}
-      <button id="save-button" class="btn btn-primary" title="Save (Ctrl/⌘+S)" type="button" disabled>{% if open_url %}Save{% else %}Save draft{% endif %}</button>
-      {% if project %}
+      {% if not tutorial %}<button id="save-button" class="btn btn-primary" title="Save (Ctrl/⌘+S)" type="button" disabled>{% if open_url %}Save{% else %}Save draft{% endif %}</button>{% endif %}
+      {% if project or tutorial %}
       {% with account_name=user.display_name|default:user.email %}
       <div class="account editor-account">
         <button id="account-trigger" class="account-button" type="button" popovertarget="editor-account-menu" aria-label="Account: {{ account_name }}" title="{{ account_name }}"><span class="avatar" aria-hidden="true">{{ account_name|initials }}</span><span id="current-user" class="account-name truncate"><span class="visually-hidden">Signed in as </span>{{ account_name }}</span></button>
@@ -56,11 +56,13 @@
     </div>
     <div id="workspace" class="workspace">
       <section id="source-panel" class="source-panel panel" aria-labelledby="source-heading">
-        <header class="panel-header"><div class="panel-title"><h2 id="source-heading"><label for="markdown-source">Markdown</label></h2><span id="line-count" class="panel-meta"></span></div><div class="panel-actions"><button id="parse-button" class="btn btn-sm" type="button" aria-label="Parse Markdown" title="Parse Markdown (Ctrl/⌘+Enter)" aria-keyshortcuts="Control+Enter Meta+Enter" disabled>Parse</button></div></header>
-        <div class="source-editor"><pre id="line-numbers" class="line-numbers" aria-hidden="true">1</pre><textarea id="markdown-source" class="focus-inset" spellcheck="false" wrap="off" placeholder="# Node_Greeting&#10;Merchant: Welcome, traveler.&#10;* &quot;Browse the shop&quot; -&gt; Node_Shop&#10;&#10;# Node_Shop&#10;Merchant: Take your time."{% if open_url %} disabled{% endif %}>{{ markdown_source }}</textarea></div>
+        <header class="panel-header"><div class="panel-title"><h2 id="source-heading"><label for="markdown-source">Markdown</label></h2><span id="line-count" class="panel-meta"></span></div><div class="panel-actions">
+          <button id="syntax-guide-trigger" class="btn btn-sm guide-trigger" type="button" aria-label="Syntax guide" title="Syntax guide" aria-controls="syntax-guide" aria-expanded="false" aria-pressed="false" disabled><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7c-3-2-6-2-10-2v14c4 0 7 0 10 2 3-2 6-2 10-2V5c-4 0-7 0-10 2Zm0 0v14"/></svg><span>Syntax guide</span></button>
+          <button id="parse-button" class="btn btn-sm" type="button" aria-label="Parse Markdown" title="Parse Markdown (Ctrl/⌘+Enter)" aria-keyshortcuts="Control+Enter Meta+Enter" disabled>Parse</button></div></header>
+        <div class="source-editor"><pre id="line-numbers" class="line-numbers" aria-hidden="true">1</pre><textarea id="markdown-source" class="focus-inset" spellcheck="false" wrap="off" placeholder="{% if tutorial %}Type the lines from the lesson here.{% else %}# Node_Greeting&#10;Merchant: Welcome, traveler.&#10;* &quot;Browse the shop&quot; -&gt; Node_Shop&#10;&#10;# Node_Shop&#10;Merchant: Take your time.{% endif %}"{% if open_url %} disabled{% endif %}>{{ markdown_source }}</textarea></div>
         <section id="diagnostics-panel" class="diagnostics" aria-labelledby="diagnostics-heading" hidden>
           <header><h2 id="diagnostics-heading">Markdown errors</h2><span id="diagnostics-count"></span><button id="hide-problems" class="btn btn-ghost btn-sm btn-icon" type="button" aria-label="Hide problems">⌄</button></header>
-          <p id="diagnostics-help"></p><ul id="diagnostics"></ul>
+          <p><span id="diagnostics-help"></span> <button type="button" id="diagnostics-reference" class="btn btn-ghost diag-guide-link" hidden>Open the syntax reference</button></p><ul id="diagnostics"></ul>
         </section>
         <footer class="source-footer"><span id="source-selection" class="truncate">Ln 1, Col 1</span><button type="button" id="toggle-problems" class="btn btn-ghost btn-sm" aria-controls="diagnostics-panel" aria-expanded="false" hidden></button></footer>
       </section>
@@ -73,6 +75,7 @@
         </div>
         <footer class="graph-footer"><span id="playtest-selection" hidden></span><span id="graph-summary" class="graph-summary"><span id="parse-status" role="status">Ready to parse</span><span aria-hidden="true">·</span><span id="graph-count">Not parsed</span></span><span id="continuity-status" role="status" aria-live="polite"></span></footer>
       </section>
+      <aside id="syntax-guide" aria-label="Syntax guide" hidden></aside>
       <aside id="dialogue-search" hidden></aside>
       <aside id="playtest-panel" hidden tabindex="-1" aria-label="Playtest"></aside>
     </div>
