@@ -74,14 +74,16 @@ for i, (old, new, speaker) in enumerate(json.load(sys.stdin)):
   runPython(check, cases);
 });
 
-test("editing an audience keeps each line's original speaker unless the writer explicitly renames everyone", () => {
+test("the node editor rejects edits to mixed-speaker dialogue", () => {
   const source = '# A\n@audience: Player\nAda: Hello <!-- #line:a -->\n[set: coins = 1]\nBen: Goodbye <!-- #line:b -->';
-  const updated = edit(source, "A", "Ada", "Hello\nOne more thing\nGoodbye", { audience: "Party" });
-  const expected = source.replace("@audience: Player", "@audience: Party")
-    .replace("Ben: Goodbye", "Ada: One more thing\nBen: Goodbye");
-  assert.equal(updated, expected);
-  const renamed = edit(updated, "A", "Author", undefined, { audience: "Party" });
-  assert.equal(renamed, expected.replace(/^(Ada|Ben):/gm, "Author:"));
+  assert.throws(() => edit(source, "A", "Ada", undefined, { audience: "Party" }), /line 5 uses "Ben"/);
+  assert.throws(() => edit(source, "A", "Author"), /line 5 uses "Ben"/);
+});
+
+test("renaming a speaker preserves a bare jump and updates declared speaker metadata", () => {
+  const source = "# A\n@speaker: Ada\nAda: Hello\njump: B\nAda: Goodbye\n# B\nBen: Welcome";
+  assert.equal(edit(source, "A", "Guide", undefined, {}, { speaker: "Ada" }), source.replaceAll("Ada", "Guide"));
+  assert.throws(() => edit(source, "A", "Guide", undefined, {}, { speaker: "Ben" }), /Make the declared speaker match "Ada"/);
 });
 
 test("editing or removing metadata works for both field lines and legacy comments", () => {
