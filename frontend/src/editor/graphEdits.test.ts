@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendNode, removeConnection, setEndNodes, setStartNodes } from "./graphEdits";
+import { appendConnection, appendNode, removeConnection, setEndNodes, setStartNodes } from "./graphEdits";
 
 test("removes a bare conditional `jump:` connection like an angled one", () => {
   const source = "# A\nNarrator: Hi.\n[if talk_count > 5] jump: B\n# B\nNarrator: Bye.\n";
@@ -39,4 +39,15 @@ test("sets multiple end-node directives, preserves starts, and can clear them", 
 
 test("rejects an end ID that is not a node in the draft", () => {
   assert.throws(() => setEndNodes("# A\n", ["Missing"]), /does not exist/);
+});
+
+test("places a mid-dialogue jump right after the chosen dialogue line", () => {
+  const source = "# A\nNarrator: One.\nNarrator: Two.\n* \"Go\" -> B\n\n# B\nNarrator: Bye.\n";
+  const updated = appendConnection(source, "A", "B", "jump", "", 2);
+  assert.equal(updated, "# A\nNarrator: One.\n<<jump: B>>\nNarrator: Two.\n* \"Go\" -> B\n\n# B\nNarrator: Bye.\n");
+});
+
+test("rejects a mid-dialogue jump after a line that is not dialogue in the node", () => {
+  const source = "# A\nNarrator: One.\n# B\nNarrator: Bye.\n";
+  assert.throws(() => appendConnection(source, "A", "B", "jump", "", 4), /not a dialogue line of A/);
 });

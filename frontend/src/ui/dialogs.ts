@@ -21,7 +21,7 @@ export interface FormDialogOptions {
   title: string;
   text?: string;
   fields: FieldSpec[];
-  submitLabel: string;
+  submitLabel: string | ((values: Record<string, string>) => string);
   cancelLabel?: string;
   validate?: (values: Record<string, string>) => Record<string, string>;
 }
@@ -119,7 +119,7 @@ export function openFormDialog(options: FormDialogOptions): Promise<Record<strin
   const actions = make("div", "dialog-actions");
   const cancel = make("button", "btn btn-lg", options.cancelLabel ?? "Cancel");
   cancel.type = "button";
-  const submit = make("button", "btn btn-dark btn-lg", options.submitLabel);
+  const submit = make("button", "btn btn-dark btn-lg");
   submit.type = "submit";
   actions.append(cancel, submit);
   form.append(actions);
@@ -140,6 +140,7 @@ export function openFormDialog(options: FormDialogOptions): Promise<Record<strin
     for (const field of options.fields) {
       if (field.showWhen) rows.get(field.name)!.row.hidden = !field.showWhen(current);
     }
+    submit.textContent = typeof options.submitLabel === "function" ? options.submitLabel(current) : options.submitLabel;
   };
   form.addEventListener("change", refreshVisibility);
   form.addEventListener("input", event => {

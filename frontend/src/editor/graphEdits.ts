@@ -47,8 +47,10 @@ export function setEndNodes(source: string, ids: string[]): string {
   return [...uniqueIds.map(id => `<!-- end: ${id} -->`), ...retainedLines].join("\n");
 }
 
-/** Add a connection inside the source node, before the next header. */
-export function appendConnection(source: string, from: string, to: string, kind: EdgeKind, label: string): string {
+/** Add a connection inside the source node, before the next header.
+ * With `afterLine`, a jump goes right after that line instead, so the rest of the node follows it.
+ */
+export function appendConnection(source: string, from: string, to: string, kind: EdgeKind, label: string, afterLine?: number): string {
   if (!locateNode(source, to)) throw new Error("Target node does not exist.");
   const node = locateNode(source, from);
   if (kind === "choice" && (!label.trim() || label.includes('"') || label.includes("\n"))) {
@@ -56,6 +58,14 @@ export function appendConnection(source: string, from: string, to: string, kind:
   }
   const syntax = kind === "choice" ? `* "${label.trim()}" -> ${to}` : `<<jump: ${to}>>`;
   const lines = source.split("\n");
+  if (afterLine !== undefined) {
+    if (kind !== "jump") throw new Error("Only a jump can be placed after a dialogue line.");
+    if (!node.dialogue_lines?.some(line => line.source_line === afterLine)) {
+      throw new Error(`Line ${afterLine} is not a dialogue line of ${from}.`);
+    }
+    lines.splice(afterLine, 0, syntax);
+    return lines.join("\n");
+  }
   let insert = node.source_end_line;
   while (insert > node.source_line && !lines[insert - 1].trim()) insert--;
   lines.splice(insert, 0, syntax);
