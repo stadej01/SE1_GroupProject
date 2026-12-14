@@ -263,7 +263,7 @@ export function DialogueGraph({
   });
 
   return (
-    <div className="dlg-canvas">
+    <div className={onRequestConnection ? "dlg-canvas" : "dlg-canvas dlg-canvas--readonly"}>
       <PlaytestGraphContext.Provider value={playtest}>
       <SearchMatchContext.Provider value={{ byNode, current, references, graphOnly, findReferences, hovering, sources }}>
       <EdgeLabelContext.Provider value={steps}>
