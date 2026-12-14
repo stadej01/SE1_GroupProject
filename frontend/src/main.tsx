@@ -1214,6 +1214,7 @@ editForm.addEventListener("submit", event => {
     const updated = locateNode(pendingMarkdown, selectedNode.id);
     const firstLine = updated.dialogue_lines?.[0];
     const metadata = Object.fromEntries(Object.entries(fields).filter(([k]) => k !== "node_id" && k !== "speaker"));
+    if (Object.hasOwn(selectedNode.metadata ?? {}, "speaker")) metadata.speaker = fields.speaker.trim();
     editingGraph = { ...editingGraph, nodes: editingGraph.nodes.map(n => n.id !== selectedNode!.id ? n : {
       ...n, metadata, category: metadata.category ?? n.category, color: metadata.color ?? n.color,
       ...updated, preview: firstLine ? `${firstLine.speaker}: ${firstLine.text}` : n.preview
