@@ -5,13 +5,15 @@ export const lineIdSuffix = /\s*<!--\s*#line:[\w-]+\s*-->\s*$/;
 /** Locate a node by stable ID in the current pending snapshot. */
 export function locateNode(source: string, id: string): Pick<GraphNode, "source_line" | "source_end_line" | "dialogue_lines"> {
   const lines = source.split("\n");
-  const header = `# ${id}`;
-  const start = lines.findIndex(line => line.trim() === header);
+  const header = /^#\s+([\p{L}\p{N}_]+)\s*$/u;
+  const start = lines.findIndex(line => header.exec(line.trim())?.[1] === id);
   if (start < 0) throw new Error(`Node ${id} not found in the current draft.`);
   let end = start + 1;
-  while (end < lines.length && !/^#\s+\w+\s*$/.test(lines[end])) end++;
+  while (end < lines.length && !header.test(lines[end].trim())) end++;
   const dialogue_lines = lines.slice(start, end).flatMap((line, i) => {
-    const match = /^(\w[\w ]*?):\s+(.+)$/.exec(line.trim().replace(lineIdSuffix, ""));
+    const content = line.trim().replace(lineIdSuffix, "");
+    if (/^jump:\s*[\p{L}\p{N}_]+$/u.test(content)) return [];
+    const match = /^([\p{L}\p{N}_][\p{L}\p{N}_ ]*?):\s+(.+)$/u.exec(content);
     return match ? [{ speaker: match[1], text: match[2], source_line: start + i + 1 }] : [];
   });
   return { source_line: start + 1, source_end_line: end, dialogue_lines };
