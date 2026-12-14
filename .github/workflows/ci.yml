@@ -19,6 +19,18 @@ jobs:
     name: Backend tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -29,14 +41,18 @@ jobs:
         with:
           python-version-file: .python-version
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-deploy.txt
 
       - name: Install dependencies
-        run: python -m pip install -r requirements.txt
+        run: python -m pip install -r requirements-deploy.txt
 
       # One run finds every test*.py under backend/, so a new test needs no new step.
       - name: Backend tests
-        run: python manage.py test --settings=config.settings_auth_test
+        env:
+          INTEGRATION_DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
+        run: python manage.py test --settings=config.settings_postgres_test
 
   frontend:
     name: Frontend checks and build
