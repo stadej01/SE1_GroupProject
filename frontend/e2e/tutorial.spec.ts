@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
 const answers = Array.from({ length: 7 }, (_, index) =>
-  readFileSync(new URL(`../../fixtures/tutorial/lesson-${index + 1}.md`, import.meta.url), "utf8"),
+  readFileSync(new URL(`../../fixtures/tutorial/lesson-${index + 1}.md`, import.meta.url), "utf8")
+    .replaceAll("\r\n", "\n"),
 );
 const custom = "# My_Gate\nScout: Welcome.\nScout: Follow the lantern.";
 const badMarkdown = "???";

@@ -16,6 +16,7 @@ export interface ReferenceGroup {
 }
 
 // Each row first appears in the numbered lesson. A replacement can retire an earlier row.
+// When a lesson answer changes, update the matching scripts in fixtures/tutorial/ too.
 const scene: [from: number, text: string, until?: number][] = [
   [2, "<!-- start: Node_Gate -->"],
   [3, "<!-- end: Node_Farewell -->"],

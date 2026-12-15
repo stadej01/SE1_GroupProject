@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { addedLines, insertSnippet, lessonAnswer, lessonProgress, lessonStart, lessons, reference } from "./syntaxGuide";
 
-const fixture = (file: string) => readFileSync(new URL("../../../fixtures/" + file, import.meta.url), "utf8");
+const fixture = (file: string) =>
+  readFileSync(new URL("../../../fixtures/" + file, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
 for (const [index, lesson] of lessons.entries()) {
   test(lesson.title + " starts unfinished and its answer meets every goal after parsing", () => {
