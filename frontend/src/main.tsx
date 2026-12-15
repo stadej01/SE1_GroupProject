@@ -11,7 +11,7 @@ import { DialogueGraph } from "./components/DialogueGraph";
 import { CommentCountContext, EditingNodeContext } from "./components/DialogueNode";
 import { sourceRange } from "./editor/source";
 import { patchNodeSource } from "./editor/patchNode";
-import { appendNode, appendConnection, removeConnection, locateNode, setStartNodes, setEndNodes } from "./editor/graphEdits";
+import { appendNode, appendConnection, hasContentAfter, removeConnection, locateNode, setStartNodes, setEndNodes } from "./editor/graphEdits";
 import { validateChoiceText } from "./editor/newNode";
 import { EXAMPLE_MARKDOWN, canInsertExample, lineCountLabel } from "./editor/example";
 import { createStore, initializeEditor } from "./project/store";
@@ -1533,11 +1533,18 @@ function createConnection(from: string, to: string, kind: "choice" | "jump", lab
   if (!editingGraph.nodes.some(n => n.id === from) || !editingGraph.nodes.some(n => n.id === to)) {
     throw new Error("Both source and target must exist.");
   }
-  pendingMarkdown = appendConnection(pendingMarkdown ?? source.value, from, to, kind, label, { afterLine, condition });
-  editingGraph = { ...editingGraph, edges: [...editingGraph.edges, {
+  const before = pendingMarkdown ?? source.value;
+  pendingMarkdown = appendConnection(before, from, to, kind, label, { afterLine, condition });
+  // Solid lines mark the jump that ends a node. A connection added at the end of
+  // the node takes that place from any jump that ended it before.
+  const atEnd = afterLine === undefined;
+  const ends_node = kind === "jump" && (atEnd || !hasContentAfter(before, from, afterLine));
+  const edges = atEnd
+    ? editingGraph.edges.map(edge => edge.source === from && edge.ends_node ? { ...edge, ends_node: false } : edge)
+    : editingGraph.edges;
+  editingGraph = { ...editingGraph, edges: [...edges, {
     id: `gui_${Date.now()}_${editingGraph.edges.length}`, source: from, target: to,
-    kind, label: kind === "choice" ? label : null, condition: condition.trim() || null, source_line: 0,
-    ...(afterLine !== undefined ? { ends_node: false } : {}),
+    kind, label: kind === "choice" ? label : null, condition: condition.trim() || null, source_line: 0, ends_node,
   }] };
   graphChanged("Connection added");
 }

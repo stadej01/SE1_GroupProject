@@ -79,6 +79,20 @@ export function appendConnection(
   return lines.join("\n");
 }
 
+/**
+ * The backend marks a jump `ends_node` only when nothing follows it.
+ */
+export function hasContentAfter(source: string, id: string, line: number): boolean {
+  const node = locateNode(source, id);
+  const lines = source.split("\n");
+  for (let i = line; i < node.source_end_line; i++) {
+    const text = (lines[i] ?? "").trim().replace(lineIdSuffix, "");
+    if (/^\*\s/.test(text) || /^\[set:/.test(text) || /^(?:\[if\s[^\]]*\]\s*)?(?:<<jump:|jump:)/.test(text) ||
+        /^\w[\w ]*?:\s+\S/.test(text)) return true;
+  }
+  return false;
+}
+
 /** Remove exactly one source connection, including its optional condition.
  * Match within the originating node so identical choices elsewhere remain untouched.
  */
