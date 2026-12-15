@@ -3,6 +3,7 @@
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "../components/ui";
 @source "../editor/PlaytestPanel.tsx";
+@source "../editor/SyntaxGuidePanel.tsx";
 @import "tw-animate-css";
 /* Mapped onto the redesign's tokens (styles/tokens.css) so these components match the rest of the app. */
 @theme inline {

@@ -1,3 +1,4 @@
+import { mountSyntaxGuide, practiceSheets } from "./editor/syntaxGuideController";
 import { matchLocation, type SearchSelection } from "./editor/search";
 import { mountPlaytest } from "./editor/playtestController";
 import { mountNewNodeForm } from "./editor/NewNodeForm";
@@ -50,7 +51,7 @@ const app = element("editor");
 const workspace = element("workspace");
 const source = element<HTMLTextAreaElement>("markdown-source");
 const parseButton = element<HTMLButtonElement>("parse-button");
-const saveButton = element<HTMLButtonElement>("save-button");
+const saveButton = document.querySelector<HTMLButtonElement>("#save-button");
 const exportButton = document.querySelector<HTMLButtonElement>("#export-button");
 const exportDialog = document.querySelector<HTMLDialogElement>("#export-dialog");
 const parseStatus = element("parse-status");
@@ -71,7 +72,19 @@ const diagnosticPanel = element("diagnostics-panel");
 const diagnosticList = createRoot(element("diagnostics"));
 const getCsrfToken = () => readCsrfToken(document.cookie, app.dataset.csrfCookie!);
 const request = createRequest(getCsrfToken);
-const store = createStore({ openUrl: app.dataset.openUrl, saveUrl: app.dataset.saveUrl!, getCsrfToken, request });
+const practice = app.hasAttribute("data-tutorial") ? practiceSheets(app.dataset.userId!, () => localStorage) : undefined;
+let practiceTimer: number | undefined;
+function flushPractice() {
+  clearTimeout(practiceTimer);
+  practice?.write(pendingMarkdown ?? source.value);
+}
+function schedulePractice() {
+  if (!practice) return;
+  clearTimeout(practiceTimer);
+  practiceTimer = window.setTimeout(flushPractice, 400);
+}
+if (practice) window.addEventListener("pagehide", flushPractice);
+const store = createStore({ openUrl: app.dataset.openUrl, saveUrl: app.dataset.saveUrl, savePractice: practice?.write, getCsrfToken, request });
 const accountTrigger = document.querySelector<HTMLButtonElement>("#account-trigger");
 const accountMenu = document.querySelector<HTMLElement>("#editor-account-menu");
 function positionAccountMenu() {
@@ -98,7 +111,8 @@ const playtestTrigger = element<HTMLButtonElement>("playtest-trigger");
 const search = mountSearch({
   trigger: searchTrigger, panel: searchPanel, source, gutter: lineNumbers,
   pendingMarkdown: () => editingGraph ? pendingMarkdown : null,
-  onOpen: () => accountMenu?.hidePopover(),
+  onOpen() { accountMenu?.hidePopover(); guide.suspend(); },
+  onClose() { if (!playtest.isOpen) guide.resume(); },
   onSelect: revealSearchMatch,
 });
 
@@ -114,6 +128,7 @@ function revealSearchMatch({ current: hit }: SearchSelection) {
 function refreshSearch() {
   parseButton.toggleAttribute("data-pending", pendingMarkdown !== null);
   search.refresh();
+  guide.refresh();
 }
 const positions = new Map<string, { x: number; y: number }>();
 let revision = Number(app.dataset.revision);
@@ -254,6 +269,7 @@ function setSaveState(text: string, state: SaveState) {
   saveStatus.dataset.error = String(state === "error");
 }
 function updateSaveStatus(cleanLabel = "Saved") {
+  if (practice) { saveStatus.textContent = "Practice sheet"; saveStatus.dataset.state = "practice"; return; }
   saveStatus.dataset.dirty = String(hasWorkToKeep());
   if (saveStatus.dataset.error === "true") return;
   if (hasWorkToKeep()) setSaveState("Unsaved changes", "dirty");
@@ -435,7 +451,7 @@ function deleteConnection() {
 
 // An empty project offers an example and a first node instead of an error.
 function isBlankProject() {
-  return editorReady && canInsertExample(source.value, pendingMarkdown) && !editingGraph;
+  return !practice && editorReady && canInsertExample(source.value, pendingMarkdown) && !editingGraph;
 }
 function EmptyStart() {
   return (
@@ -443,7 +459,8 @@ function EmptyStart() {
       <h3>Start your first scene</h3>
       <p>Write a node in the Markdown, add one from the graph, or insert a short example.</p>
       <div className="empty-actions">
-        <button type="button" className="btn btn-dark btn-lg" onClick={insertExample}>Insert example</button>
+        {app.dataset.tutorialUrl && <a className="btn btn-dark btn-lg" href={app.dataset.tutorialUrl} target="_blank" rel="noopener">Start tutorial</a>}
+        <button type="button" className={app.dataset.tutorialUrl ? "btn btn-lg" : "btn btn-dark btn-lg"} onClick={insertExample}>Insert example</button>
         <button type="button" className="btn btn-lg" onClick={newNode}>+ New node</button>
       </div>
     </div>
@@ -664,18 +681,29 @@ function showDiagnostics(diagnostics: Diagnostic[], mode: "parse" | "continuity"
   search.setDiagnostics(visibleSource ? diagnostics : []);
   problemsToggle.hidden = !diagnostics.length && mode !== "continuity";
   setProblemsOpen(diagnostics.length > 0);
-  const hasErrors = diagnostics.some(item => item.severity === "error");
-  const noun = hasErrors && mode === "parse" ? "error" : "issue";
-  problemsToggle.textContent = diagnostics.length ? `${diagnostics.length} ${noun}${diagnostics.length === 1 ? "" : "s"}` : "No continuity issues";
-  element("diagnostics-count").textContent = String(diagnostics.length);
+  const errorCount = diagnostics.filter(item => item.severity === "error").length;
+  const hasErrors = errorCount > 0;
+  if (mode === "parse") {
+    const warningCount = diagnostics.length - errorCount;
+    const counts: string[] = [];
+    if (hasErrors) counts.push(`${errorCount} error${errorCount === 1 ? "" : "s"}`);
+    if (warningCount) counts.push(`${warningCount} warning${warningCount === 1 ? "" : "s"}`);
+    const summary = counts.join(" · ");
+    problemsToggle.textContent = summary;
+    element("diagnostics-count").textContent = summary;
+  } else {
+    problemsToggle.textContent = diagnostics.length ? `${diagnostics.length} issue${diagnostics.length === 1 ? "" : "s"}` : "No continuity issues";
+    element("diagnostics-count").textContent = String(diagnostics.length);
+  }
   diagnosticPanel.dataset.severity = hasErrors ? "error" : "warning";
   element("diagnostics-heading").textContent = mode === "continuity"
     ? "Continuity"
     : hasErrors ? "Markdown errors" : "Starting node required";
+  element("diagnostics-reference").hidden = !(mode === "parse" && hasErrors);
   element("diagnostics-help").textContent = mode === "continuity"
     ? ""
     : hasErrors
-      ? "You can still save this draft. Fix the errors and click Parse to update the graph."
+      ? practice ? "Fix the errors and click Parse to update the graph." : "You can still save this draft. Fix the errors and click Parse to update the graph."
       : "Select a starting node before validating or playtesting the dialogue.";
   diagnosticList.render(diagnostics.map(({ line, node_id, message, severity }, index) => {
     const content = <>
@@ -738,6 +766,7 @@ async function syncMarkdown(submittedSource: string, mode: "parse" | "playtest" 
     if (pendingMarkdown !== null) {
       source.value = submittedSource;
       pendingMarkdown = null;
+      schedulePractice();
       updateLines();
     }
     graphSource = submittedSource;
@@ -826,7 +855,11 @@ function save(): Promise<boolean> {
 }
 
 async function submitSave(): Promise<boolean> {
-  if (saveButton.disabled) return false;
+  if (practice) {
+    await store.save(pendingMarkdown ?? source.value, revision, editingGraph, positions, verticalLayout);
+    return true;
+  }
+  if (!saveButton || saveButton.disabled) return false;
   const submittedSource = pendingMarkdown ?? source.value;
   const submittedPositionVersion = positionVersion;
   saveButton.disabled = true;
@@ -842,6 +875,7 @@ async function submitSave(): Promise<boolean> {
     if (applySubmittedSource) {
       source.value = submittedSource;
       pendingMarkdown = null;
+      schedulePractice();
       updateLines();
       graphSource = submittedSource;
       refreshSearch();
@@ -923,6 +957,7 @@ async function saveBeforeLeaving(): Promise<boolean> {
 }
 
 source.addEventListener("input", () => {
+  schedulePractice();
   undoStack.length = 0;
   invalidateContinuity();
   generation++;
@@ -945,7 +980,7 @@ source.addEventListener("scroll", () => { lineNumbers.scrollTop = source.scrollT
 source.addEventListener("selectionchange", () => { if (document.activeElement === source) updatePosition(); });
 source.addEventListener("focus", () => { search.pause(); clearLineMark(); });
 parseButton.addEventListener("click", () => { void parse(); });
-saveButton.addEventListener("click", () => { void save(); });
+saveButton?.addEventListener("click", () => { void save(); });
 exportButton?.addEventListener("click", () => { void exportJson(); });
 const backLink = document.querySelector<HTMLAnchorElement>("#back-to-projects");
 const leaveDialog = document.querySelector<HTMLDialogElement>("#leave-dialog");
@@ -976,7 +1011,7 @@ let loadingLatest = false;
 
 function showAccessLoss() {
   projectAccessLost = true;
-  saveButton.disabled = true;
+  if (saveButton) saveButton.disabled = true;
   if (exportButton) exportButton.disabled = true;
   saveStatus.dataset.error = "true";
   saveStatus.textContent = "Not saved";
@@ -989,7 +1024,8 @@ const dialogOpen = shortcutsBlocked;
 
 function setEditorEnabled(enabled: boolean) {
   playtestTrigger.disabled = searchTrigger.disabled = source.disabled = parseButton.disabled = !enabled;
-  saveButton.disabled = !enabled || projectAccessLost;
+  guideTrigger.disabled = !enabled;
+  if (saveButton) saveButton.disabled = !enabled || projectAccessLost;
   if (exportButton) exportButton.disabled = !enabled || projectAccessLost;
   toolbar.inert = !enabled;
   if (enabled && !editorReady) {
@@ -1066,6 +1102,9 @@ document.addEventListener("keydown", (event) => {
     search.open();
     return;
   }
+  if (event.key === "Escape" && guide.isOpen && !document.querySelector("dialog[open], [popover]:popover-open, details[open]")) {
+    guide.close(); return;
+  }
   if (event.key === "Escape" && search.isOpen && !document.querySelector("dialog[open], [popover]:popover-open, details[open]")) {
     search.close(); return;
   }
@@ -1137,9 +1176,10 @@ document.addEventListener("keydown", (event) => {
 });
 
 window.addEventListener("beforeunload", (event) => {
+  if (practice) return;
   if (hasWorkToKeep() && !leaveGuard?.confirmed || hasUnsentComment() && !discardingComments) { event.preventDefault(); event.returnValue = ""; }
 });
-mountPanelDivider(element("workspace"), element("panel-divider"), searchPanel, playtestPanel);
+mountPanelDivider(element("workspace"), element("panel-divider"), searchPanel, playtestPanel, element("syntax-guide"));
 updateLines();
 
 // On a phone the Markdown and the graph share the screen through two tabs.
@@ -1679,6 +1719,10 @@ toolbar.querySelector<HTMLInputElement>("#rotate-edge-labels")!.addEventListener
 
 const playtest = mountPlaytest({
   panel: playtestPanel, trigger: playtestTrigger, getSource: () => pendingMarkdown ?? source.value,
+  onOpenChange(open) {
+    if (open) guide.suspend();
+    else if (!search.isOpen) guide.resume();
+  },
   async prepare(markdown: string) {
     if (hasUnappliedNodeEdits()) return { diagnostics: [{ severity: "error", message: "Apply or cancel your node edits before starting the playtest." }] };
     if (search.isOpen) search.close();
@@ -1716,7 +1760,34 @@ const playtest = mountPlaytest({
   },
 });
 
+const guideTrigger = element<HTMLButtonElement>("syntax-guide-trigger");
+const guide = mountSyntaxGuide({
+  panel: element("syntax-guide"), trigger: guideTrigger, source, sheets: practice,
+  tutorialUrl: app.dataset.tutorialUrl, homeUrl: backLink?.href ?? "",
+  parsed: () => Boolean(editingGraph && graphSource === source.value && pendingMarkdown === null),
+  pending: () => pendingMarkdown,
+  onOpen() { if (search.isOpen) search.close(); accountMenu?.hidePopover(); },
+  loadSheet(text) {
+    positions.clear();
+    selectedNodeIds.clear();
+    selectedEdgeIds.clear();
+    graphRenderVersion++;
+    source.value = text;
+    source.dispatchEvent(new Event("input"));
+    // Closing Playtest resumes the guide and evaluates the newly selected lesson.
+    if (playtest.isOpen) playtest.close();
+    source.setSelectionRange(0, 0);
+    source.scrollTop = source.scrollLeft = 0;
+    if (text.trim()) void parse(false);
+    else {
+      emptyGraph("Parse the Markdown to see dialogue nodes, choices, and jumps.");
+      parseStatus.textContent = "Ready to parse";
+    }
+  },
+});
+element("diagnostics-reference").addEventListener("click", () => guide.open("reference"));
 emptyGraph("Parse the Markdown to see dialogue nodes, choices, and jumps.");
+if (practice) source.value = practice.text;
 void initializeEditor(store, {
   setEnabled: setEditorEnabled,
   restore: restoreSnapshot,
@@ -1730,4 +1801,10 @@ void initializeEditor(store, {
     }
   },
   parse: () => parse(),
+}).then(() => {
+  if (!practice) return;
+  updateLines();
+  updateSaveStatus();
+  guide.open("learn");
+  if (source.value.trim()) void parse(false);
 });

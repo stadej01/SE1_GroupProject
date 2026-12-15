@@ -47,8 +47,17 @@ class ProjectPageTests(TestCase):
     def project_url(self, project=None):
         return reverse("pages:project", args=[(project or self.project).pk])
 
+    def test_tutorial_exposes_only_the_practice_editor(self):
+        response = self.client.get(reverse("pages:tutorial"))
+        self.assertContains(response, "data-tutorial ")
+        self.assertContains(response, f'data-user-id="{self.user.pk}"')
+        for attr in ("data-sync-url", "data-continuity-url", "data-login-url"):
+            self.assertContains(response, attr)
+        for attr in ("data-save-url", "data-open-url", "data-export-url", "data-comments-url", 'id="save-button"'):
+            self.assertNotContains(response, attr)
+
     def test_anonymous_home_and_project_redirect_and_login_returns_to_each(self):
-        for url in ("/", self.project_url()):
+        for url in ("/", self.project_url(), reverse("pages:tutorial")):
             with self.subTest(url=url):
                 self.client.cookies.pop(settings.JWT_COOKIE_NAME)
                 response = self.client.get(url)
