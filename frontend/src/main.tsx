@@ -26,6 +26,7 @@ import { createRequest } from "./project/request";
 import { mountPanelDivider } from "./project/panelDivider";
 import { mountToolbarMenus } from "./project/toolbarMenus";
 import { GRAPH_TOOLBAR_HTML } from "./editor/graphToolbarMarkup";
+import { validateCondition } from "./editor/connectionCondition";
 import { mountLeaveDialog, shouldConfirmLeave } from "./project/leaveDialog";
 import { deleteSelection, inspectDeletion } from "./editor/deleteSelection";
 import { ExportBlockedError, downloadBlob, exportErrorNotice, exportProject } from "./project/export";
@@ -355,16 +356,23 @@ async function requestConnection(from: string, to: string) {
       { name: "kind", label: "Type", value: "choice",
         options: CONNECTION_KINDS },
       { name: "label", label: "Choice text", value: "Continue", required: true, showWhen: current => current.kind === "choice" },
+      { name: "condition", label: "Condition", optional: true, placeholder: "e.g. gold >= 50", help: CONDITION_HELP },
     ],
     submitLabel: values => values.kind === "midJump" ? "Next" : "Connect",
     validate: (current): Record<string, string> => {
-      const message = validateChoiceText(current.kind, current.label);
-      return message ? { label: message } : {};
+      const errors: Record<string, string> = {};
+      const label = validateChoiceText(current.kind, current.label);
+      if (label) errors.label = label;
+      const condition = validateCondition(pendingMarkdown ?? source.value, from, current.condition);
+      if (condition) errors.condition = condition;
+      return errors;
     },
   });
   if (!values) return;
-  await connectByKind(from, to, values.kind as ConnectionKind, values.label, notify);
+  await connectByKind(from, to, values.kind as ConnectionKind, values.label, values.condition, notify);
 }
+
+const CONDITION_HELP = "Same syntax as [if …] in the Markdown. Leave empty to always allow this connection.";
 
 const CONNECTION_KINDS = [
   { value: "choice", label: "Player choice" },
@@ -374,14 +382,14 @@ const CONNECTION_KINDS = [
 type ConnectionKind = "choice" | "jump" | "midJump";
 
 /** Create a connection; a mid-dialogue jump first asks after which line it goes. */
-async function connectByKind(from: string, to: string, kind: ConnectionKind, label: string, report: (message: string) => void) {
+async function connectByKind(from: string, to: string, kind: ConnectionKind, label: string, condition: string, report: (message: string) => void) {
   try {
     if (kind !== "midJump") {
-      createConnection(from, to, kind, kind === "choice" ? label.trim() : "");
+      createConnection(from, to, kind, kind === "choice" ? label.trim() : "", { condition });
       return;
     }
     const afterLine = await pickJumpLine(from, to);
-    if (afterLine !== null) createConnection(from, to, "jump", "", afterLine);
+    if (afterLine !== null) createConnection(from, to, "jump", "", { afterLine, condition });
   } catch (error) { report(error instanceof Error ? error.message : "Cannot connect nodes."); }
 }
 
@@ -1519,15 +1527,16 @@ function refreshConnectionOptions() {
     `Connections (${editingGraph?.edges.length ?? 0})`;
   layoutToolbar();
 }
-function createConnection(from: string, to: string, kind: "choice" | "jump", label: string, afterLine?: number) {
+function createConnection(from: string, to: string, kind: "choice" | "jump", label: string,
+  { afterLine, condition = "" }: { afterLine?: number; condition?: string } = {}) {
   if (!editingGraph) throw new Error("Parse Markdown before connecting nodes.");
   if (!editingGraph.nodes.some(n => n.id === from) || !editingGraph.nodes.some(n => n.id === to)) {
     throw new Error("Both source and target must exist.");
   }
-  pendingMarkdown = appendConnection(pendingMarkdown ?? source.value, from, to, kind, label, afterLine);
+  pendingMarkdown = appendConnection(pendingMarkdown ?? source.value, from, to, kind, label, { afterLine, condition });
   editingGraph = { ...editingGraph, edges: [...editingGraph.edges, {
     id: `gui_${Date.now()}_${editingGraph.edges.length}`, source: from, target: to,
-    kind, label: kind === "choice" ? label : null, condition: null, source_line: 0,
+    kind, label: kind === "choice" ? label : null, condition: condition.trim() || null, source_line: 0,
     ...(afterLine !== undefined ? { ends_node: false } : {}),
   }] };
   graphChanged("Connection added");
@@ -1560,13 +1569,16 @@ toolbar.querySelectorAll<HTMLInputElement>("input[list]").forEach(enhanceSuggest
 const connectionKind = toolbar.querySelector<HTMLSelectElement>("#connection-kind")!;
 const connectionLabel = toolbar.querySelector<HTMLInputElement>("#connection-label")!;
 const connectionError = toolbar.querySelector<HTMLElement>("#connection-error")!;
+const connectionCondition = toolbar.querySelector<HTMLInputElement>("#connection-condition")!;
 const syncConnectionLabel = () => {
   toolbar.querySelector<HTMLElement>("#connection-label-row")!.hidden = connectionKind.value !== "choice";
   connectionError.textContent = "";
   connectionLabel.removeAttribute("aria-invalid");
+  connectionCondition.removeAttribute("aria-invalid");
 };
 connectionKind.addEventListener("change", syncConnectionLabel);
 connectionLabel.addEventListener("input", syncConnectionLabel);
+connectionCondition.addEventListener("input", syncConnectionLabel);
 syncConnectionLabel();
 continuityButtonElement = toolbar.querySelector<HTMLButtonElement>("#check-continuity-button")!;
 continuityStatusElement = element("continuity-status");
@@ -1578,8 +1590,15 @@ toolbar.querySelector<HTMLButtonElement>("#add-graph-connection")!.addEventListe
   if (!from || !to) { connectionError.textContent = "Create at least one node before connecting."; return; }
   const problem = validateChoiceText(kind, connectionLabel.value);
   if (problem) { connectionError.textContent = problem; connectionLabel.setAttribute("aria-invalid", "true"); connectionLabel.focus(); return; }
+  const conditionProblem = validateCondition(pendingMarkdown ?? source.value, from, connectionCondition.value);
+  if (conditionProblem) {
+    connectionError.textContent = conditionProblem;
+    connectionCondition.setAttribute("aria-invalid", "true");
+    connectionCondition.focus();
+    return;
+  }
   if (from === to && !(await confirmDialog({ title: `Connect ${from} to itself?`, text: "The new connection leads back into the same node.", confirmLabel: "Connect" }))) return;
-  await connectByKind(from, to, kind, connectionLabel.value, message => { connectionError.textContent = message; });
+  await connectByKind(from, to, kind, connectionLabel.value, connectionCondition.value, message => { connectionError.textContent = message; });
 });
 toolbar.querySelector<HTMLButtonElement>("#delete-graph-connection")!.addEventListener("click", deleteConnection);
 toolbar.querySelector<HTMLButtonElement>("#delete-graph-selection")!.addEventListener("click", deleteGraphSelection);

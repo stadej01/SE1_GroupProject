@@ -40,6 +40,9 @@ const connectionsMenu = `
     <label class="panel-row" id="connection-label-row">Choice text
       <input id="connection-label" class="input" value="Continue" autocomplete="off" aria-describedby="connection-error">
     </label>
+    <label class="panel-row">Condition
+      <input id="connection-condition" class="input" placeholder="Optional, e.g. gold >= 50" autocomplete="off" aria-describedby="connection-error">
+    </label>
     <p id="connection-error" class="field-error panel-row" aria-live="polite"></p>
     <button type="button" id="add-graph-connection" class="btn btn-dark btn-sm panel-row">+ Connect nodes</button>
 

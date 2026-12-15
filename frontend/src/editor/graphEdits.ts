@@ -49,14 +49,21 @@ export function setEndNodes(source: string, ids: string[]): string {
 
 /** Add a connection inside the source node, before the next header.
  * With `afterLine`, a jump goes right after that line instead, so the rest of the node follows it.
+ * A `condition` is written as `[if condition]`; check it with validateCondition first.
  */
-export function appendConnection(source: string, from: string, to: string, kind: EdgeKind, label: string, afterLine?: number): string {
+export function appendConnection(
+  source: string, from: string, to: string, kind: EdgeKind, label: string,
+  { afterLine, condition = "" }: { afterLine?: number; condition?: string } = {},
+): string {
   if (!locateNode(source, to)) throw new Error("Target node does not exist.");
   const node = locateNode(source, from);
   if (kind === "choice" && (!label.trim() || label.includes('"') || label.includes("\n"))) {
     throw new Error("A choice requires a label without quotation marks or newlines.");
   }
-  const syntax = kind === "choice" ? `* "${label.trim()}" -> ${to}` : `<<jump: ${to}>>`;
+  const test = condition.trim();
+  if (/[\]\n]/.test(test)) throw new Error("A condition cannot contain ] or line breaks.");
+  const guard = test ? `[if ${test}] ` : "";
+  const syntax = kind === "choice" ? `* ${guard}"${label.trim()}" -> ${to}` : `${guard}<<jump: ${to}>>`;
   const lines = source.split("\n");
   if (afterLine !== undefined) {
     if (kind !== "jump") throw new Error("Only a jump can be placed after a dialogue line.");

@@ -9,6 +9,8 @@ export interface FieldSpec {
   label: string;
   value?: string;
   required?: boolean;
+  optional?: boolean;
+  placeholder?: string;
   help?: string;
   /** Radio buttons instead of a text box. */
   options?: ChoiceOption[];
@@ -94,10 +96,12 @@ export function openFormDialog(options: FormDialogOptions): Promise<Record<strin
       const label = make("label", undefined, field.label);
       label.htmlFor = fieldId;
       if (field.required) label.append(make("span", "required", " (required)"));
+      else if (field.optional) label.append(make("span", "optional", " (optional)"));
       const input = make("input", "input");
       input.id = fieldId;
       input.name = field.name;
       input.value = field.value ?? "";
+      if (field.placeholder) input.placeholder = field.placeholder;
       input.setAttribute("autocomplete", field.autocomplete ?? "off");
       if (field.required) input.required = true;
       const described = [error.id];

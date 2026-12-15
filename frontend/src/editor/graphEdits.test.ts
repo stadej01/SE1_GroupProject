@@ -43,11 +43,30 @@ test("rejects an end ID that is not a node in the draft", () => {
 
 test("places a mid-dialogue jump right after the chosen dialogue line", () => {
   const source = "# A\nNarrator: One.\nNarrator: Two.\n* \"Go\" -> B\n\n# B\nNarrator: Bye.\n";
-  const updated = appendConnection(source, "A", "B", "jump", "", 2);
+  const updated = appendConnection(source, "A", "B", "jump", "", { afterLine: 2 });
   assert.equal(updated, "# A\nNarrator: One.\n<<jump: B>>\nNarrator: Two.\n* \"Go\" -> B\n\n# B\nNarrator: Bye.\n");
 });
 
 test("rejects a mid-dialogue jump after a line that is not dialogue in the node", () => {
   const source = "# A\nNarrator: One.\n# B\nNarrator: Bye.\n";
-  assert.throws(() => appendConnection(source, "A", "B", "jump", "", 4), /not a dialogue line of A/);
+  assert.throws(() => appendConnection(source, "A", "B", "jump", "", { afterLine: 4 }), /not a dialogue line of A/);
+});
+
+test("writes a condition before a choice, an end jump, and a mid-dialogue jump", () => {
+  const source = "# A\nNarrator: One.\nNarrator: Two.\n\n# B\nNarrator: Bye.\n";
+  assert.equal(appendConnection(source, "A", "B", "choice", "Pay", { condition: " gold >= 50 " }),
+    "# A\nNarrator: One.\nNarrator: Two.\n* [if gold >= 50] \"Pay\" -> B\n\n# B\nNarrator: Bye.\n");
+  assert.equal(appendConnection(source, "A", "B", "jump", "", { condition: "has_key" }),
+    "# A\nNarrator: One.\nNarrator: Two.\n[if has_key] <<jump: B>>\n\n# B\nNarrator: Bye.\n");
+  assert.equal(appendConnection(source, "A", "B", "jump", "", { afterLine: 2, condition: "tries > 3" }),
+    "# A\nNarrator: One.\n[if tries > 3] <<jump: B>>\nNarrator: Two.\n\n# B\nNarrator: Bye.\n");
+});
+
+test("a conditional connection added from the graph can be removed again", () => {
+  const source = "# A\nNarrator: One.\n\n# B\nNarrator: Bye.\n";
+  const added = appendConnection(source, "A", "B", "choice", "Pay", { condition: "gold >= 50" });
+  const removed = removeConnection(added, {
+    id: "A:choice:0", source: "A", target: "B", kind: "choice", label: "Pay", condition: "gold >= 50", source_line: 3,
+  });
+  assert.equal(removed, source);
 });
