@@ -27,3 +27,6 @@ __MACOSX/
 .Trashes/
 
 ux-redesign/
+
+# Coursework kept out of future commits
+/Homeworks/
