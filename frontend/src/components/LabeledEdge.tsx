@@ -11,9 +11,10 @@ export function LabeledEdge(props: EdgeProps) {
     style, markerEnd, label, data, interactionWidth,
   } = props;
   const [path] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition });
-  const steps = useContext(EdgeLabelContext);
+  const placement = useContext(EdgeLabelContext).get(id);
   const vertical = sourcePosition === Position.Bottom;
-  const point = bezierPoint(sourceX, sourceY, targetX, targetY, vertical, steps.get(id) ?? 0.5);
+  const point = bezierPoint(sourceX, sourceY, targetX, targetY, vertical, placement?.step ?? 0.5);
+  point.x += placement?.offsetX ?? 0;
   const rotated = Boolean((data as { rotateLabels?: boolean } | undefined)?.rotateLabels);
 
   return (

@@ -77,8 +77,11 @@ export interface LabelSpot {
   rotated: boolean;
   maxWidth: number;
   beside: boolean;
+  sourceRight?: number;
   at: (t: number) => Point;
 }
+
+export interface LabelPlacement { step: number; offsetX: number; box: Box }
 
 export function labelBox(spot: LabelSpot, point: Point): Box {
   const { width, height } = labelSize(spot.text, spot.rotated, spot.maxWidth);
@@ -118,18 +121,19 @@ function collisionIndex() {
   };
 }
 
-export function placeLabels(nodes: Box[], spots: LabelSpot[], currentChoice?: string): Map<string, number> {
+export function placeLabels(nodes: Box[], spots: LabelSpot[], currentChoice?: string): Map<string, LabelPlacement> {
   const obstacles = collisionIndex();
   for (const node of nodes) obstacles.add(node);
   const placed = collisionIndex();
-  const steps = new Map<string, number>();
+  const collisionScore = (box: Box) => obstacles.score(box, 4) + placed.score(box, 2);
+  const placements = new Map<string, LabelPlacement>();
   for (const spot of spots) {
     let best = LABEL_STEPS[0];
     let bestBox = labelBox(spot, spot.at(best));
     let bestScore = Infinity;
     for (const step of spot.id === currentChoice ? SOURCE_FIRST_STEPS : LABEL_STEPS) {
       const box = labelBox(spot, spot.at(step));
-      const score = obstacles.score(box, 4) + placed.score(box, 2);
+      const score = collisionScore(box);
       if (score < bestScore) {
         best = step;
         bestBox = box;
@@ -137,10 +141,20 @@ export function placeLabels(nodes: Box[], spots: LabelSpot[], currentChoice?: st
       }
       if (score === 0) break;
     }
-    steps.set(spot.id, best);
-    placed.add(bestBox);
+    // Search centers the source. Slide the match toward it only if the label
+    // still covers its point on the curve and clears the other labels and nodes.
+    let box = bestBox;
+    if (spot.id === currentChoice && spot.sourceRight !== undefined) {
+      const gap = bestBox.x - spot.sourceRight;
+      if (gap > BESIDE_GAP && gap <= bestBox.width / 2) {
+        const closer = { ...bestBox, x: spot.sourceRight + BESIDE_GAP };
+        if (collisionScore(closer) === 0) box = closer;
+      }
+    }
+    placements.set(spot.id, { step: best, offsetX: box.x - bestBox.x, box });
+    placed.add(box);
   }
-  return steps;
+  return placements;
 }
 
 export interface LabelledLink { id: string; source: string; target: string; loop: boolean; lane: number; label: string }
@@ -174,14 +188,15 @@ export function labelSpots(boxes: Map<string, Box>, links: LabelledLink[], verti
       loops.push({ id: link.id, text: link.label, rotated, maxWidth, beside: vertical && !rotated, at: step => alongRun(points, step) });
     } else {
       const [sx, sy, tx, ty] = handles(s, t, vertical);
-      between.push({ id: link.id, text: link.label, rotated, maxWidth, beside: false, at: step => bezierPoint(sx, sy, tx, ty, vertical, step) });
+      const sourceRight = !vertical && !rotated && tx > sx ? sx : undefined;
+      between.push({ id: link.id, text: link.label, rotated, maxWidth, beside: false, sourceRight, at: step => bezierPoint(sx, sy, tx, ty, vertical, step) });
     }
   }
   return [...between, ...loops];
 }
 
 export function graphBounds(
-  boxes: Map<string, Box>, links: LabelledLink[], vertical: boolean, spots: LabelSpot[], steps: Map<string, number>,
+  boxes: Map<string, Box>, links: LabelledLink[], vertical: boolean, placements: Map<string, LabelPlacement>,
 ): Box {
   const all = [...boxes.values()];
   const xs: number[] = [];
@@ -194,7 +209,7 @@ export function graphBounds(
     if (!link.loop || !s || !t) continue;
     for (const [x, y] of loopCorners(all, link, s, t, vertical)) { xs.push(x); ys.push(y); }
   }
-  for (const spot of spots) add(labelBox(spot, spot.at(steps.get(spot.id) ?? 0.5)));
+  for (const { box } of placements.values()) add(box);
   if (!xs.length) return { x: 0, y: 0, width: 0, height: 0 };
   const x = Math.min(...xs);
   const y = Math.min(...ys);
