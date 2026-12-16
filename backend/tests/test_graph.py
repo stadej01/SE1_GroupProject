@@ -15,6 +15,25 @@ def graph_for(md):
     return build_graph(parse_markdown_to_ast(md))
 
 
+class NodeSpeakerTests(unittest.TestCase):
+    def test_each_node_can_repeat_its_own_speaker(self):
+        graph = graph_for('# A\n@speaker: Ada\nAda: Hello\nAda: Follow me\njump: B\n# B\nBen: Welcome')
+        self.assertEqual(len(graph["nodes"][0]["dialogue_lines"]), 2)
+
+    def test_mixed_speakers_report_the_conflicting_line(self):
+        with self.assertRaises(GraphValidationError) as failure:
+            graph_for("# A\nAda: Hello\nBen: Goodbye")
+        issue, = [item for item in failure.exception.diagnostics if item["severity"] == "error"]
+        self.assertEqual((issue["severity"], issue["node_id"], issue["line"]), ("error", "A", 3))
+        self.assertIn('this line uses "Ben"', issue["message"])
+
+    def test_declared_speaker_must_match_dialogue(self):
+        with self.assertRaises(GraphValidationError) as failure:
+            graph_for("# A\n@speaker: Ben\nAda: Hello")
+        issue, = [item for item in failure.exception.diagnostics if item["severity"] == "error"]
+        self.assertEqual(issue["field"], "nodes[0].metadata.speaker")
+
+
 class MerchantFixture(unittest.TestCase):
     """Tests for valid Markdown using the merchant dialogue fixture."""
 
