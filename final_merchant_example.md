@@ -10,7 +10,7 @@
 <!-- REVIEW (Alex): Interleaved sequence: mutations execute after line 1, auto-jump evaluated after line 2. -->
 
 
-Merchant: Ah, welcome back, traveler! <!-- #line:dlg_mrc_001 --
+Merchant: Ah, welcome back, traveler! <!-- #line:dlg_mrc_001 -->
 
 
 [set: visited_merchant = true]
