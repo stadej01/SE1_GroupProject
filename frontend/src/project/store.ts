@@ -7,7 +7,7 @@ type DraftRequest = (url: string, method: string, body: object) => Promise<{
   ok: boolean; revision?: number; diagnostics?: Diagnostic[];
 }>;
 
-export function createStore(options: { openUrl?: string; saveUrl: string; getCsrfToken: () => string; request: DraftRequest }) {
+export function createStore(options: { openUrl?: string; saveUrl?: string; savePractice?: (markdown: string) => void; getCsrfToken: () => string; request: DraftRequest }) {
   const project = Boolean(options.openUrl);
   return {
     project,
@@ -18,16 +18,20 @@ export function createStore(options: { openUrl?: string; saveUrl: string; getCsr
       return project ? openProject(options.openUrl!) : null;
     },
     async save(markdown: string, revision: number, graph: DialogueGraph | null, positions: Positions, vertical: boolean) {
+      if (options.savePractice) {
+        options.savePractice(markdown);
+        return { revision };
+      }
       if (project) {
         const layout = saveLayout(graph, positions, vertical);
-        const reply = await saveProject(options.saveUrl, options.getCsrfToken(), {
+        const reply = await saveProject(options.saveUrl!, options.getCsrfToken(), {
           markdown_source: markdown, layout_data: layout, base_revision: revision,
         });
         if (typeof reply.revision !== "number") throw new Error("Project was not saved.");
         fillMissingPositions(positions, layout);
         return reply;
       }
-      const reply = await options.request(options.saveUrl, "PUT", { markdown_source: markdown, revision });
+      const reply = await options.request(options.saveUrl!, "PUT", { markdown_source: markdown, revision });
       if (!reply.ok || typeof reply.revision !== "number") {
         throw new Error(reply.diagnostics?.map(item => item.message).join(" ") || "Draft was not saved.");
       }

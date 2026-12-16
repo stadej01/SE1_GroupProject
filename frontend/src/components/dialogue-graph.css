@@ -66,3 +66,27 @@
 @media (prefers-reduced-motion: reduce) {
   .dlg-play-trail { display: none; animation: none; }
 }
+
+
+
+/* Connection dots: the visible dot stays small, but the area you can grab and drop on is larger. */
+.dlg-node .react-flow__handle::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+  box-sizing: border-box;
+  border: 2px solid transparent;
+  border-radius: 50%;
+}
+/* On hover the dot becomes a hollow ring that shows the full grab area. */
+.dlg-canvas:not(.dlg-canvas--readonly) .dlg-node .react-flow__handle:hover {
+  background: transparent;
+  border-color: transparent;
+}
+.dlg-canvas:not(.dlg-canvas--readonly) .dlg-node .react-flow__handle:hover::after {
+  border-color: #0e1822;
+}
+/* Nothing can be connected in read-only mode (for example during a playtest), so no grab area. */
+.dlg-canvas--readonly .dlg-node .react-flow__handle::after {
+  display: none;
+}

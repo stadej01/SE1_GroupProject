@@ -9,7 +9,7 @@ import psycopg
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import DatabaseError, OperationalError
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
@@ -83,7 +83,7 @@ class FakeGitHub:
         return [json.loads(r.data) for r in self.requests if r.get_method() == "DELETE"]
 
 
-class GitHubContentStoreTests(SimpleTestCase):
+class GitHubContentStoreTests(TestCase):
     PATH = "projects/act-1.md"
 
     def setUp(self):
@@ -1259,7 +1259,7 @@ class ExportCsrfTests(ProjectAPITestCase):
         self.assertEqual(response.status_code, status.HTTP_422_UNPROCESSABLE_ENTITY)
 
 
-class GitHubDeleteTests(SimpleTestCase):
+class GitHubDeleteTests(TestCase):
     PATH = "teams/1/projects/act-1.md"
 
     def setUp(self):

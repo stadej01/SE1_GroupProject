@@ -98,8 +98,8 @@ function labelLayout(nodes: Node[], edges: Edge[], vertical: boolean, rotated: b
     label: typeof edge.label === "string" ? edge.label : "",
   }));
   const spots = labelSpots(boxes, links, vertical, rotated);
-  const steps = placeLabels([...boxes.values()], spots, currentChoice);
-  return { steps, bounds: graphBounds(boxes, links, vertical, spots, steps) };
+  const placements = placeLabels([...boxes.values()], spots, currentChoice);
+  return { placements, bounds: graphBounds(boxes, links, vertical, placements) };
 }
 
 const FIT_ICON = "M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z";
@@ -239,7 +239,7 @@ export function DialogueGraph({
   const references = useMemo(() => referenceCounts(graphMarkdown), [graphMarkdown]);
   const { byNode, byEdge, current, currentEdge, graphOnly } = useMemo(
     () => searchOnGraph(selection, graph, graphMarkdown), [selection, graph, graphMarkdown]);
-  const { steps, bounds } = useMemo(() => labelLayout(liveNodes, liveEdges, vertical, rotateLabels, currentEdge),
+  const { placements, bounds } = useMemo(() => labelLayout(liveNodes, liveEdges, vertical, rotateLabels, currentEdge),
     [liveNodes, liveEdges, vertical, rotateLabels, currentEdge]);
 
   const displayedEdges = liveEdges.map(edge => {
@@ -263,10 +263,10 @@ export function DialogueGraph({
   });
 
   return (
-    <div className="dlg-canvas">
+    <div className={onRequestConnection ? "dlg-canvas" : "dlg-canvas dlg-canvas--readonly"}>
       <PlaytestGraphContext.Provider value={playtest}>
       <SearchMatchContext.Provider value={{ byNode, current, references, graphOnly, findReferences, hovering, sources }}>
-      <EdgeLabelContext.Provider value={steps}>
+      <EdgeLabelContext.Provider value={placements}>
       <ReactFlow
         nodes={liveNodes}
         edges={displayedEdges}

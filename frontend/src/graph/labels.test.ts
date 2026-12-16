@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 import type { DialogueGraph } from "./contract";
 import { toFlow, type Box } from "./toFlow";
-import { bezierPoint, graphBounds, labelBox, labelMaxWidth, labelSize, labelSpots, placeLabels } from "./labels";
+import { BESIDE_GAP, bezierPoint, graphBounds, labelMaxWidth, labelSize, labelSpots, placeLabels } from "./labels";
 
 const graph: DialogueGraph = JSON.parse(
   readFileSync(new URL("../../../fixtures/merchant.graph.json", import.meta.url), "utf8")
@@ -13,16 +13,30 @@ const graph: DialogueGraph = JSON.parse(
 const touches = (a: Box, b: Box) =>
   a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
 
-function placed(vertical: boolean, rotated: boolean) {
+function placed(vertical: boolean, rotated: boolean, currentChoice?: string) {
   const flow = toFlow(graph, new Map(), vertical, rotated);
   const boxes = new Map(flow.nodes.map((n) => [n.id, { ...n.position, width: n.style.width, height: n.style.height }]));
   const links = flow.edges.map((e) => ({
     id: e.id, source: e.source, target: e.target, loop: e.type === "loop", lane: e.data.lane, label: e.label ?? "",
   }));
   const spots = labelSpots(boxes, links, vertical, rotated);
-  const steps = placeLabels([...boxes.values()], spots);
-  return { boxes, spots, bounds: graphBounds(boxes, links, vertical, spots, steps), labels: spots.map((spot) => ({ id: spot.id, box: labelBox(spot, spot.at(steps.get(spot.id)!)) })) };
+  const placements = placeLabels([...boxes.values()], spots, currentChoice);
+  const labels = spots.map(({ id }) => ({ id, ...placements.get(id)! }));
+  return { boxes, spots, bounds: graphBounds(boxes, links, vertical, placements), labels };
 }
+
+test("a matching choice stays beside the centered source without covering the earlier jump", () => {
+  const id = "Node_Merchant_Greeting:choice:0";
+  const { boxes, spots, labels } = placed(false, false, id);
+  const source = boxes.get("Node_Merchant_Greeting")!;
+  const choice = labels.find(label => label.id === id)!;
+  const point = spots.find(spot => spot.id === id)!.at(choice.step);
+  assert.equal(choice.box.x, source.x + source.width + BESIDE_GAP);
+  assert.ok(point.x >= choice.box.x && point.x <= choice.box.x + choice.box.width);
+  for (const label of labels) {
+    if (label.id !== id) assert.ok(!touches(choice.box, label.box), label.id);
+  }
+});
 
 test("a label's point follows React Flow's curve from one handle to the other", () => {
   assert.deepEqual(bezierPoint(0, 0, 200, 100, false, 0), { x: 0, y: 0 });
@@ -85,9 +99,9 @@ test("large graphs keep placing colliding labels along their links", () => {
     id: String(i), text: "Choice", rotated: false, maxWidth: 108, beside: false,
     at: (t: number) => ({ x: Math.floor(i / 2) * 480 + t * 400, y: 0 }),
   }));
-  const steps = placeLabels([], spots);
+  const placements = placeLabels([], spots);
   for (let i = 0; i < spots.length; i += 2) {
     const a = spots[i], b = spots[i + 1];
-    assert.ok(!touches(labelBox(a, a.at(steps.get(a.id)!)), labelBox(b, b.at(steps.get(b.id)!))));
+    assert.ok(!touches(placements.get(a.id)!.box, placements.get(b.id)!.box));
   }
 });

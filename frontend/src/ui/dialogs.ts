@@ -9,6 +9,8 @@ export interface FieldSpec {
   label: string;
   value?: string;
   required?: boolean;
+  optional?: boolean;
+  placeholder?: string;
   help?: string;
   /** Radio buttons instead of a text box. */
   options?: ChoiceOption[];
@@ -21,7 +23,7 @@ export interface FormDialogOptions {
   title: string;
   text?: string;
   fields: FieldSpec[];
-  submitLabel: string;
+  submitLabel: string | ((values: Record<string, string>) => string);
   cancelLabel?: string;
   validate?: (values: Record<string, string>) => Record<string, string>;
 }
@@ -94,10 +96,12 @@ export function openFormDialog(options: FormDialogOptions): Promise<Record<strin
       const label = make("label", undefined, field.label);
       label.htmlFor = fieldId;
       if (field.required) label.append(make("span", "required", " (required)"));
+      else if (field.optional) label.append(make("span", "optional", " (optional)"));
       const input = make("input", "input");
       input.id = fieldId;
       input.name = field.name;
       input.value = field.value ?? "";
+      if (field.placeholder) input.placeholder = field.placeholder;
       input.setAttribute("autocomplete", field.autocomplete ?? "off");
       if (field.required) input.required = true;
       const described = [error.id];
@@ -119,7 +123,7 @@ export function openFormDialog(options: FormDialogOptions): Promise<Record<strin
   const actions = make("div", "dialog-actions");
   const cancel = make("button", "btn btn-lg", options.cancelLabel ?? "Cancel");
   cancel.type = "button";
-  const submit = make("button", "btn btn-dark btn-lg", options.submitLabel);
+  const submit = make("button", "btn btn-dark btn-lg");
   submit.type = "submit";
   actions.append(cancel, submit);
   form.append(actions);
@@ -140,6 +144,7 @@ export function openFormDialog(options: FormDialogOptions): Promise<Record<strin
     for (const field of options.fields) {
       if (field.showWhen) rows.get(field.name)!.row.hidden = !field.showWhen(current);
     }
+    submit.textContent = typeof options.submitLabel === "function" ? options.submitLabel(current) : options.submitLabel;
   };
   form.addEventListener("change", refreshVisibility);
   form.addEventListener("input", event => {

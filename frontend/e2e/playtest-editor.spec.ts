@@ -95,11 +95,21 @@ test("editing the source keeps the old run until its replacement starts", async 
   await expect(source).toHaveValue(draft);
 });
 
-test("editing a node attribute preserves the speakers and executable order", async ({page}) => {
+test("parsing mixed speakers reports the conflicting line and preserves the draft", async ({page}) => {
+  const markdown = "<!-- start: A -->\n# A\nAda: Hello.\nBen: Goodbye.";
+  await page.goto("/");
+  const source = page.locator("#markdown-source");
+  await source.fill(markdown);
+  await page.getByRole("button", {name: "Parse Markdown"}).click();
+  await expect(page.locator("#diagnostics")).toContainText('this line uses "Ben"');
+  await expect(source).toHaveValue(markdown);
+});
+
+test("editing a node attribute preserves the speaker and executable order", async ({page}) => {
   const markdown = [
     "<!-- start: A -->", "[var: global boolean ready = false]", "# A",
     "Ada: Start. <!-- #line:one -->", "[set: ready = true]", "[if ready] <<jump: B>>",
-    "Ben: Unreachable. <!-- #line:two -->", "# B", "Guide: Arrived.",
+    "Ada: Unreachable. <!-- #line:two -->", "# B", "Guide: Arrived.",
   ].join("\n");
   await page.goto("/");
   const source = page.locator("#markdown-source");
@@ -109,7 +119,7 @@ test("editing a node attribute preserves the speakers and executable order", asy
   await card.locator(".dlg-node__heading").click();
   await page.locator('#node-edit-form [name="audience"]').fill("Player");
   await page.getByRole("button", {name:"Apply to Markdown"}).click();
-  await expect(card).toContainText("Ben: Unreachable.");
+  await expect(card).toContainText("Ada: Unreachable.");
   await page.locator("#playtest-trigger").click();
   const panel = page.locator("#playtest-panel");
   await expect(panel.getByRole("log")).toContainText("Start.");
