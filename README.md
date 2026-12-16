@@ -54,7 +54,7 @@ The script installs the [Python dependencies](backend/requirements.txt) and [fro
 4. Click **Save**. When the status reads **Saved**, refresh the page. Both nodes and the Markdown should reappear.
 5. Click **Export JSON** to download the dialogue.
 
-For a longer scene, open [the merchant dialogue](fixtures/merchant-playtest.md) in a text editor. Paste the Markdown into an empty project and click **Playtest**.
+For a longer scene, open [the merchant dialogue](final_merchant_example.md) in a text editor. Paste the Markdown into an empty project and click **Playtest**.
 
 **Export your work before you stop the server.** Pressing `Ctrl+C` clears local accounts and projects.
 
