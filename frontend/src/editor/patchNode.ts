@@ -38,6 +38,15 @@ export function patchNodeSource(markdown: string, node: GraphNode, fields: Recor
   const edited = dialogue.split("\n");
   if (edited.some(line => !line.trim())) throw new Error("Dialogue lines cannot be blank.");
   const metadata = node.metadata ?? {};
+  const original = node.dialogue_lines ?? [];
+  const originalSpeaker = original[0]?.speaker.trim();
+  const conflict = original.find(line => line.speaker.trim() !== originalSpeaker);
+  if (conflict) {
+    throw new Error(`Node ${node.id} uses "${originalSpeaker}", but line ${conflict.source_line} uses "${conflict.speaker.trim()}". Use one speaker per node or move this dialogue to another node in Markdown.`);
+  }
+  if (originalSpeaker !== undefined && metadata.speaker !== undefined && metadata.speaker.trim() !== originalSpeaker) {
+    throw new Error(`Make the declared speaker match "${originalSpeaker}" in Markdown before editing node ${node.id}.`);
+  }
   const changed = new Map<string, string>();
   for (const [key, rawValue] of Object.entries(fields)) {
     if (key === "node_id" || (key === "speaker" && !Object.hasOwn(metadata, key))) continue;
@@ -56,8 +65,7 @@ export function patchNodeSource(markdown: string, node: GraphNode, fields: Recor
     if (!Object.hasOwn(fields, key)) changed.set(key, "");
   }
   const newMetadata = [...changed].filter(([, value]) => value).map(([key, value]) => `@${key}: ${value}`);
-  const original = node.dialogue_lines ?? [];
-  const renamed = speaker !== (node.metadata?.speaker || original[0]?.speaker)?.trim();
+  const renamed = speaker !== originalSpeaker;
   // If the count changed, anchor the common tail to its original instructions and IDs.
   let tail = 0;
   const delta = edited.length - original.length;

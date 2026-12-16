@@ -52,7 +52,7 @@ test("US-29 AC1: choice and jump strokes distinguish paths and mid-dialogue exit
   assert.equal(ending.style.strokeDasharray, undefined);
 });
 
-test("US-29 AC1: a jump that is the node's only exit renders solid", () => {
+test("US-29 AC1: a mid-dialogue jump that is the node's only exit still renders dotted", () => {
   const only: DialogueGraph = {
     snapshot_id: "only-exit",
     start_nodes: ["A"],
@@ -78,10 +78,11 @@ test("US-29 AC1: a jump that is the node's only exit renders solid", () => {
     }],
   };
 
-  assert.equal(
-    toFlow(only).edges[0].style.strokeDasharray,
-    undefined
-  );
+  assert.ok(toFlow(only).edges[0].style.strokeDasharray, "a jump with content after it is dotted");
+
+  // The same jump at the end of its node is solid.
+  const ending = { ...only, edges: [{ ...only.edges[0], ends_node: true }] };
+  assert.equal(toFlow(ending).edges[0].style.strokeDasharray, undefined);
 });
 
 

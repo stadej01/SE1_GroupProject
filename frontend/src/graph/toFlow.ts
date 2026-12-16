@@ -57,15 +57,12 @@ export const EDGE_STYLE = {
 } as const;
 
 /**
- * A jump is solid if it ends its node or is its only exit. Mid-node jumps with
- * dialogue or choices after them are dotted.
+ * A jump is solid only if it ends its node. A jump with dialogue or choices
+ * after it is dotted, even when it is the node's only exit.
  */
-export function edgeStyle(edge: GraphEdge, outgoingCount: number) {
+export function edgeStyle(edge: GraphEdge) {
   if (edge.kind === "choice") return EDGE_STYLE.choice;
-  const endsNode = "ends_node" in edge && edge.ends_node === true;
-  return endsNode || outgoingCount === 1
-    ? EDGE_STYLE.jump
-    : EDGE_STYLE.midJump;
+  return edge.ends_node === true ? EDGE_STYLE.jump : EDGE_STYLE.midJump;
 }
 
 export interface Box {
@@ -444,8 +441,7 @@ export function toFlow(
   let lane = 0;
   const edges: FlowEdge[] = graph.edges.map((edge) => {
     const isBackEdge = backEdges.has(edge.id);
-    const count = exits.get(edge.source)!;
-    const style = edgeStyle(edge, count.choices + count.jumps);
+    const style = edgeStyle(edge);
     return {
       id: edge.id,
       source: edge.source,

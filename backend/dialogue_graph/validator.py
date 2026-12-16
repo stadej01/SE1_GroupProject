@@ -55,6 +55,28 @@ def validate_graph_integrity(ast):
                 "message": f'Duplicate node ID {node["id"]}.'})
         seen.add(node["id"])
     for node_index, node in enumerate(ast["nodes"]):
+        speaker = None
+        for position, item in enumerate(node.get("sequence", [])):
+            if item.get("type") != "dialogue" or not isinstance(item.get("speaker"), str):
+                continue
+            name = item["speaker"].strip()
+            if speaker is None:
+                speaker = name
+            elif name != speaker:
+                diagnostics.append({
+                    "severity": "error", "line": item["source_line"], "node_id": node["id"],
+                    "field": f"nodes[{node_index}].sequence[{position}].speaker",
+                    "message": (f'Node {node["id"]} uses "{speaker}", but this line uses "{name}". '
+                                "Use one speaker per node or move this dialogue to another node."),
+                })
+        declared_speaker = node.get("metadata", {}).get("speaker")
+        if speaker is not None and isinstance(declared_speaker, str) and declared_speaker.strip() != speaker:
+            diagnostics.append({
+                "severity": "error", "line": node["source_line"], "node_id": node["id"],
+                "field": f"nodes[{node_index}].metadata.speaker",
+                "message": (f'Node {node["id"]} declares speaker "{declared_speaker}", '
+                            f'but its dialogue starts with "{speaker}". Make the speaker names match.'),
+            })
         jumps = [(f"nodes[{node_index}].sequence[{position}].target", item)
                  for position, item in enumerate(node.get("sequence", []))
                  if item.get("type") == "jump"]

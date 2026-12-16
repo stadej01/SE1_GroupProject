@@ -1,3 +1,4 @@
+import { mountSyntaxGuide, practiceSheets } from "./editor/syntaxGuideController";
 import { matchLocation, type SearchSelection } from "./editor/search";
 import { mountPlaytest } from "./editor/playtestController";
 import { mountNewNodeForm } from "./editor/NewNodeForm";
@@ -11,7 +12,7 @@ import { DialogueGraph } from "./components/DialogueGraph";
 import { CommentCountContext, EditingNodeContext } from "./components/DialogueNode";
 import { sourceRange } from "./editor/source";
 import { patchNodeSource } from "./editor/patchNode";
-import { appendNode, appendConnection, removeConnection, locateNode, setStartNodes, setEndNodes } from "./editor/graphEdits";
+import { appendNode, appendConnection, hasContentAfter, removeConnection, locateNode, setStartNodes, setEndNodes } from "./editor/graphEdits";
 import { validateChoiceText } from "./editor/newNode";
 import { EXAMPLE_MARKDOWN, canInsertExample, lineCountLabel } from "./editor/example";
 import { createStore, initializeEditor } from "./project/store";
@@ -25,6 +26,8 @@ import { showErrorNotice } from "./project/status";
 import { createRequest } from "./project/request";
 import { mountPanelDivider } from "./project/panelDivider";
 import { mountToolbarMenus } from "./project/toolbarMenus";
+import { GRAPH_TOOLBAR_HTML } from "./editor/graphToolbarMarkup";
+import { validateCondition } from "./editor/connectionCondition";
 import { mountLeaveDialog, shouldConfirmLeave } from "./project/leaveDialog";
 import { deleteSelection, inspectDeletion } from "./editor/deleteSelection";
 import { ExportBlockedError, downloadBlob, exportErrorNotice, exportProject } from "./project/export";
@@ -48,7 +51,7 @@ const app = element("editor");
 const workspace = element("workspace");
 const source = element<HTMLTextAreaElement>("markdown-source");
 const parseButton = element<HTMLButtonElement>("parse-button");
-const saveButton = element<HTMLButtonElement>("save-button");
+const saveButton = document.querySelector<HTMLButtonElement>("#save-button");
 const exportButton = document.querySelector<HTMLButtonElement>("#export-button");
 const exportDialog = document.querySelector<HTMLDialogElement>("#export-dialog");
 const parseStatus = element("parse-status");
@@ -69,7 +72,19 @@ const diagnosticPanel = element("diagnostics-panel");
 const diagnosticList = createRoot(element("diagnostics"));
 const getCsrfToken = () => readCsrfToken(document.cookie, app.dataset.csrfCookie!);
 const request = createRequest(getCsrfToken);
-const store = createStore({ openUrl: app.dataset.openUrl, saveUrl: app.dataset.saveUrl!, getCsrfToken, request });
+const practice = app.hasAttribute("data-tutorial") ? practiceSheets(app.dataset.userId!, () => localStorage) : undefined;
+let practiceTimer: number | undefined;
+function flushPractice() {
+  clearTimeout(practiceTimer);
+  practice?.write(pendingMarkdown ?? source.value);
+}
+function schedulePractice() {
+  if (!practice) return;
+  clearTimeout(practiceTimer);
+  practiceTimer = window.setTimeout(flushPractice, 400);
+}
+if (practice) window.addEventListener("pagehide", flushPractice);
+const store = createStore({ openUrl: app.dataset.openUrl, saveUrl: app.dataset.saveUrl, savePractice: practice?.write, getCsrfToken, request });
 const accountTrigger = document.querySelector<HTMLButtonElement>("#account-trigger");
 const accountMenu = document.querySelector<HTMLElement>("#editor-account-menu");
 function positionAccountMenu() {
@@ -96,7 +111,8 @@ const playtestTrigger = element<HTMLButtonElement>("playtest-trigger");
 const search = mountSearch({
   trigger: searchTrigger, panel: searchPanel, source, gutter: lineNumbers,
   pendingMarkdown: () => editingGraph ? pendingMarkdown : null,
-  onOpen: () => accountMenu?.hidePopover(),
+  onOpen() { accountMenu?.hidePopover(); guide.suspend(); },
+  onClose() { if (!playtest.isOpen) guide.resume(); },
   onSelect: revealSearchMatch,
 });
 
@@ -112,6 +128,7 @@ function revealSearchMatch({ current: hit }: SearchSelection) {
 function refreshSearch() {
   parseButton.toggleAttribute("data-pending", pendingMarkdown !== null);
   search.refresh();
+  guide.refresh();
 }
 const positions = new Map<string, { x: number; y: number }>();
 let revision = Number(app.dataset.revision);
@@ -252,6 +269,7 @@ function setSaveState(text: string, state: SaveState) {
   saveStatus.dataset.error = String(state === "error");
 }
 function updateSaveStatus(cleanLabel = "Saved") {
+  if (practice) { saveStatus.textContent = "Practice sheet"; saveStatus.dataset.state = "practice"; return; }
   saveStatus.dataset.dirty = String(hasWorkToKeep());
   if (saveStatus.dataset.error === "true") return;
   if (hasWorkToKeep()) setSaveState("Unsaved changes", "dirty");
@@ -352,19 +370,60 @@ async function requestConnection(from: string, to: string) {
     title: `Connect ${from} to ${to}`,
     fields: [
       { name: "kind", label: "Type", value: "choice",
-        options: [{ value: "choice", label: "Player choice" }, { value: "jump", label: "Automatic jump" }] },
+        options: CONNECTION_KINDS },
       { name: "label", label: "Choice text", value: "Continue", required: true, showWhen: current => current.kind === "choice" },
+      { name: "condition", label: "Condition", optional: true, placeholder: "e.g. gold >= 50", help: CONDITION_HELP },
     ],
-    submitLabel: "Connect",
+    submitLabel: values => values.kind === "midJump" ? "Next" : "Connect",
     validate: (current): Record<string, string> => {
-      const message = validateChoiceText(current.kind, current.label);
-      return message ? { label: message } : {};
+      const errors: Record<string, string> = {};
+      const label = validateChoiceText(current.kind, current.label);
+      if (label) errors.label = label;
+      const condition = validateCondition(pendingMarkdown ?? source.value, from, current.condition);
+      if (condition) errors.condition = condition;
+      return errors;
     },
   });
   if (!values) return;
+  await connectByKind(from, to, values.kind as ConnectionKind, values.label, values.condition, notify);
+}
+
+const CONDITION_HELP = "Same syntax as [if …] in the Markdown. Leave empty to always allow this connection.";
+
+const CONNECTION_KINDS = [
+  { value: "choice", label: "Player choice" },
+  { value: "jump", label: "Automatic jump" },
+  { value: "midJump", label: "Mid-dialogue jump" },
+];
+type ConnectionKind = "choice" | "jump" | "midJump";
+
+/** Create a connection; a mid-dialogue jump first asks after which line it goes. */
+async function connectByKind(from: string, to: string, kind: ConnectionKind, label: string, condition: string, report: (message: string) => void) {
   try {
-    createConnection(from, to, values.kind as "choice" | "jump", values.kind === "choice" ? values.label.trim() : "");
-  } catch (error) { notify(error instanceof Error ? error.message : "Cannot connect nodes."); }
+    if (kind !== "midJump") {
+      createConnection(from, to, kind, kind === "choice" ? label.trim() : "", { condition });
+      return;
+    }
+    const afterLine = await pickJumpLine(from, to);
+    if (afterLine !== null) createConnection(from, to, "jump", "", { afterLine, condition });
+  } catch (error) { report(error instanceof Error ? error.message : "Cannot connect nodes."); }
+}
+
+/** Ask which dialogue line of `from` the jump should follow. Null when cancelled. */
+async function pickJumpLine(from: string, to: string): Promise<number | null> {
+  const dialogue_lines = locateNode(pendingMarkdown ?? source.value, from).dialogue_lines ?? [];
+  if (!dialogue_lines.length) throw new Error(`${from} has no dialogue lines to jump after.`);
+  const shorten = (text: string) => text.length > 60 ? `${text.slice(0, 59)}…` : text;
+  const values = await openFormDialog({
+    title: `Jump from ${from} to ${to}`,
+    text: "Choose the line after which the dialogue jumps. Lines after it are skipped when the jump is taken.",
+    fields: [{
+      name: "line", label: "Jump after", value: String(dialogue_lines[0].source_line),
+      options: dialogue_lines.map(line => ({ value: String(line.source_line), label: `Ln ${line.source_line} · ${line.speaker}: ${shorten(line.text)}` })),
+    }],
+    submitLabel: "Connect",
+  });
+  return values ? Number(values.line) : null;
 }
 
 element("graph-root").addEventListener("pointerdown", event => {
@@ -392,7 +451,7 @@ function deleteConnection() {
 
 // An empty project offers an example and a first node instead of an error.
 function isBlankProject() {
-  return editorReady && canInsertExample(source.value, pendingMarkdown) && !editingGraph;
+  return !practice && editorReady && canInsertExample(source.value, pendingMarkdown) && !editingGraph;
 }
 function EmptyStart() {
   return (
@@ -400,7 +459,8 @@ function EmptyStart() {
       <h3>Start your first scene</h3>
       <p>Write a node in the Markdown, add one from the graph, or insert a short example.</p>
       <div className="empty-actions">
-        <button type="button" className="btn btn-dark btn-lg" onClick={insertExample}>Insert example</button>
+        {app.dataset.tutorialUrl && <a className="btn btn-dark btn-lg" href={app.dataset.tutorialUrl} target="_blank" rel="noopener">Start tutorial</a>}
+        <button type="button" className={app.dataset.tutorialUrl ? "btn btn-lg" : "btn btn-dark btn-lg"} onClick={insertExample}>Insert example</button>
         <button type="button" className="btn btn-lg" onClick={newNode}>+ New node</button>
       </div>
     </div>
@@ -621,18 +681,29 @@ function showDiagnostics(diagnostics: Diagnostic[], mode: "parse" | "continuity"
   search.setDiagnostics(visibleSource ? diagnostics : []);
   problemsToggle.hidden = !diagnostics.length && mode !== "continuity";
   setProblemsOpen(diagnostics.length > 0);
-  const hasErrors = diagnostics.some(item => item.severity === "error");
-  const noun = hasErrors && mode === "parse" ? "error" : "issue";
-  problemsToggle.textContent = diagnostics.length ? `${diagnostics.length} ${noun}${diagnostics.length === 1 ? "" : "s"}` : "No continuity issues";
-  element("diagnostics-count").textContent = String(diagnostics.length);
+  const errorCount = diagnostics.filter(item => item.severity === "error").length;
+  const hasErrors = errorCount > 0;
+  if (mode === "parse") {
+    const warningCount = diagnostics.length - errorCount;
+    const counts: string[] = [];
+    if (hasErrors) counts.push(`${errorCount} error${errorCount === 1 ? "" : "s"}`);
+    if (warningCount) counts.push(`${warningCount} warning${warningCount === 1 ? "" : "s"}`);
+    const summary = counts.join(" · ");
+    problemsToggle.textContent = summary;
+    element("diagnostics-count").textContent = summary;
+  } else {
+    problemsToggle.textContent = diagnostics.length ? `${diagnostics.length} issue${diagnostics.length === 1 ? "" : "s"}` : "No continuity issues";
+    element("diagnostics-count").textContent = String(diagnostics.length);
+  }
   diagnosticPanel.dataset.severity = hasErrors ? "error" : "warning";
   element("diagnostics-heading").textContent = mode === "continuity"
     ? "Continuity"
     : hasErrors ? "Markdown errors" : "Starting node required";
+  element("diagnostics-reference").hidden = !(mode === "parse" && hasErrors);
   element("diagnostics-help").textContent = mode === "continuity"
     ? ""
     : hasErrors
-      ? "You can still save this draft. Fix the errors and click Parse to update the graph."
+      ? practice ? "Fix the errors and click Parse to update the graph." : "You can still save this draft. Fix the errors and click Parse to update the graph."
       : "Select a starting node before validating or playtesting the dialogue.";
   diagnosticList.render(diagnostics.map(({ line, node_id, message, severity }, index) => {
     const content = <>
@@ -695,6 +766,7 @@ async function syncMarkdown(submittedSource: string, mode: "parse" | "playtest" 
     if (pendingMarkdown !== null) {
       source.value = submittedSource;
       pendingMarkdown = null;
+      schedulePractice();
       updateLines();
     }
     graphSource = submittedSource;
@@ -783,7 +855,11 @@ function save(): Promise<boolean> {
 }
 
 async function submitSave(): Promise<boolean> {
-  if (saveButton.disabled) return false;
+  if (practice) {
+    await store.save(pendingMarkdown ?? source.value, revision, editingGraph, positions, verticalLayout);
+    return true;
+  }
+  if (!saveButton || saveButton.disabled) return false;
   const submittedSource = pendingMarkdown ?? source.value;
   const submittedPositionVersion = positionVersion;
   saveButton.disabled = true;
@@ -799,6 +875,7 @@ async function submitSave(): Promise<boolean> {
     if (applySubmittedSource) {
       source.value = submittedSource;
       pendingMarkdown = null;
+      schedulePractice();
       updateLines();
       graphSource = submittedSource;
       refreshSearch();
@@ -880,6 +957,7 @@ async function saveBeforeLeaving(): Promise<boolean> {
 }
 
 source.addEventListener("input", () => {
+  schedulePractice();
   undoStack.length = 0;
   invalidateContinuity();
   generation++;
@@ -902,7 +980,7 @@ source.addEventListener("scroll", () => { lineNumbers.scrollTop = source.scrollT
 source.addEventListener("selectionchange", () => { if (document.activeElement === source) updatePosition(); });
 source.addEventListener("focus", () => { search.pause(); clearLineMark(); });
 parseButton.addEventListener("click", () => { void parse(); });
-saveButton.addEventListener("click", () => { void save(); });
+saveButton?.addEventListener("click", () => { void save(); });
 exportButton?.addEventListener("click", () => { void exportJson(); });
 const backLink = document.querySelector<HTMLAnchorElement>("#back-to-projects");
 const leaveDialog = document.querySelector<HTMLDialogElement>("#leave-dialog");
@@ -933,7 +1011,7 @@ let loadingLatest = false;
 
 function showAccessLoss() {
   projectAccessLost = true;
-  saveButton.disabled = true;
+  if (saveButton) saveButton.disabled = true;
   if (exportButton) exportButton.disabled = true;
   saveStatus.dataset.error = "true";
   saveStatus.textContent = "Not saved";
@@ -946,7 +1024,8 @@ const dialogOpen = shortcutsBlocked;
 
 function setEditorEnabled(enabled: boolean) {
   playtestTrigger.disabled = searchTrigger.disabled = source.disabled = parseButton.disabled = !enabled;
-  saveButton.disabled = !enabled || projectAccessLost;
+  guideTrigger.disabled = !enabled;
+  if (saveButton) saveButton.disabled = !enabled || projectAccessLost;
   if (exportButton) exportButton.disabled = !enabled || projectAccessLost;
   toolbar.inert = !enabled;
   if (enabled && !editorReady) {
@@ -1023,6 +1102,9 @@ document.addEventListener("keydown", (event) => {
     search.open();
     return;
   }
+  if (event.key === "Escape" && guide.isOpen && !document.querySelector("dialog[open], [popover]:popover-open, details[open]")) {
+    guide.close(); return;
+  }
   if (event.key === "Escape" && search.isOpen && !document.querySelector("dialog[open], [popover]:popover-open, details[open]")) {
     search.close(); return;
   }
@@ -1094,9 +1176,10 @@ document.addEventListener("keydown", (event) => {
 });
 
 window.addEventListener("beforeunload", (event) => {
+  if (practice) return;
   if (hasWorkToKeep() && !leaveGuard?.confirmed || hasUnsentComment() && !discardingComments) { event.preventDefault(); event.returnValue = ""; }
 });
-mountPanelDivider(element("workspace"), element("panel-divider"), searchPanel, playtestPanel);
+mountPanelDivider(element("workspace"), element("panel-divider"), searchPanel, playtestPanel, element("syntax-guide"));
 updateLines();
 
 // On a phone the Markdown and the graph share the screen through two tabs.
@@ -1214,6 +1297,7 @@ editForm.addEventListener("submit", event => {
     const updated = locateNode(pendingMarkdown, selectedNode.id);
     const firstLine = updated.dialogue_lines?.[0];
     const metadata = Object.fromEntries(Object.entries(fields).filter(([k]) => k !== "node_id" && k !== "speaker"));
+    if (Object.hasOwn(selectedNode.metadata ?? {}, "speaker")) metadata.speaker = fields.speaker.trim();
     editingGraph = { ...editingGraph, nodes: editingGraph.nodes.map(n => n.id !== selectedNode!.id ? n : {
       ...n, metadata, category: metadata.category ?? n.category, color: metadata.color ?? n.color,
       ...updated, preview: firstLine ? `${firstLine.speaker}: ${firstLine.text}` : n.preview
@@ -1402,7 +1486,7 @@ refreshCommentsButton.addEventListener("click", () => void refreshComments());
 // Graph editing toolbar. All operations use the same pending Markdown buffer.
 const toolbar = document.createElement("div");
 toolbar.className = "graph-edit-toolbar";
-toolbar.innerHTML = `<details class="toolbar-menu new-node-menu"><summary id="new-graph-node" class="btn btn-sm">+ New node</summary><div class="toolbar-panel"></div></details><details class="toolbar-menu starting-node-picker"><summary id="starting-node-summary" data-short="Start" title="Starting nodes">Starting nodes (none)</summary><fieldset id="starting-node-list" class="toolbar-panel"><legend>Select conversation entry nodes</legend></fieldset></details><details class="toolbar-menu"><summary id="connections-summary" data-short="Links" title="Connections">Connections (0)</summary><div class="toolbar-panel connections-panel"><label>From <input id="connection-from" class="input" list="graph-node-options" aria-label="Connection source node" placeholder="Filter node IDs" autocomplete="off"></label><label>To <input id="connection-to" class="input" list="graph-node-options" aria-label="Connection target node" placeholder="Filter node IDs" autocomplete="off"></label><datalist id="graph-node-options"></datalist><label class="panel-row">Type <select id="connection-kind" class="input"><option value="choice">Player choice</option><option value="jump">Automatic jump</option></select></label><label class="panel-row" id="connection-label-row">Choice text <input id="connection-label" class="input" value="Continue" autocomplete="off" aria-describedby="connection-error"></label><p id="connection-error" class="field-error panel-row" aria-live="polite"></p><button type="button" id="add-graph-connection" class="btn btn-dark btn-sm panel-row">+ Connect nodes</button><hr class="panel-row"><label class="panel-row">Connections <select id="connection-delete" class="input" aria-label="Select connection to delete" data-empty="No connections yet"></select></label><button type="button" id="delete-graph-connection" class="btn btn-danger-quiet btn-sm panel-row">Delete connection</button></div></details><button type="button" id="check-continuity-button" class="btn btn-sm" data-short="Check" title="Check continuity">Check continuity</button><details class="toolbar-menu view-menu"><summary id="view-summary">View</summary><div class="toolbar-panel view-panel"><label>Layout <select id="graph-layout" class="input"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select></label><label class="checkbox-row"><input type="checkbox" id="rotate-edge-labels"> Rotate connector text 90°</label></div></details>`;
+toolbar.innerHTML = GRAPH_TOOLBAR_HTML;
 toolbar.insertAdjacentHTML(
   "beforeend",
   `<button type="button" id="delete-graph-selection" class="btn btn-sm btn-icon" title="Delete selected (Delete / Backspace)" disabled>
@@ -1484,15 +1568,24 @@ function refreshConnectionOptions() {
     `Connections (${editingGraph?.edges.length ?? 0})`;
   layoutToolbar();
 }
-function createConnection(from: string, to: string, kind: "choice" | "jump", label: string) {
+function createConnection(from: string, to: string, kind: "choice" | "jump", label: string,
+  { afterLine, condition = "" }: { afterLine?: number; condition?: string } = {}) {
   if (!editingGraph) throw new Error("Parse Markdown before connecting nodes.");
   if (!editingGraph.nodes.some(n => n.id === from) || !editingGraph.nodes.some(n => n.id === to)) {
     throw new Error("Both source and target must exist.");
   }
-  pendingMarkdown = appendConnection(pendingMarkdown ?? source.value, from, to, kind, label);
-  editingGraph = { ...editingGraph, edges: [...editingGraph.edges, {
+  const before = pendingMarkdown ?? source.value;
+  pendingMarkdown = appendConnection(before, from, to, kind, label, { afterLine, condition });
+  // Solid lines mark the jump that ends a node. A connection added at the end of
+  // the node takes that place from any jump that ended it before.
+  const atEnd = afterLine === undefined;
+  const ends_node = kind === "jump" && (atEnd || !hasContentAfter(before, from, afterLine));
+  const edges = atEnd
+    ? editingGraph.edges.map(edge => edge.source === from && edge.ends_node ? { ...edge, ends_node: false } : edge)
+    : editingGraph.edges;
+  editingGraph = { ...editingGraph, edges: [...edges, {
     id: `gui_${Date.now()}_${editingGraph.edges.length}`, source: from, target: to,
-    kind, label: kind === "choice" ? label : null, condition: null, source_line: 0
+    kind, label: kind === "choice" ? label : null, condition: condition.trim() || null, source_line: 0, ends_node,
   }] };
   graphChanged("Connection added");
 }
@@ -1524,13 +1617,16 @@ toolbar.querySelectorAll<HTMLInputElement>("input[list]").forEach(enhanceSuggest
 const connectionKind = toolbar.querySelector<HTMLSelectElement>("#connection-kind")!;
 const connectionLabel = toolbar.querySelector<HTMLInputElement>("#connection-label")!;
 const connectionError = toolbar.querySelector<HTMLElement>("#connection-error")!;
+const connectionCondition = toolbar.querySelector<HTMLInputElement>("#connection-condition")!;
 const syncConnectionLabel = () => {
   toolbar.querySelector<HTMLElement>("#connection-label-row")!.hidden = connectionKind.value !== "choice";
   connectionError.textContent = "";
   connectionLabel.removeAttribute("aria-invalid");
+  connectionCondition.removeAttribute("aria-invalid");
 };
 connectionKind.addEventListener("change", syncConnectionLabel);
 connectionLabel.addEventListener("input", syncConnectionLabel);
+connectionCondition.addEventListener("input", syncConnectionLabel);
 syncConnectionLabel();
 continuityButtonElement = toolbar.querySelector<HTMLButtonElement>("#check-continuity-button")!;
 continuityStatusElement = element("continuity-status");
@@ -1538,13 +1634,19 @@ continuityButtonElement.addEventListener("click", () => { void checkContinuity()
 toolbar.querySelector<HTMLButtonElement>("#add-graph-connection")!.addEventListener("click", async () => {
   const from = toolbar.querySelector<HTMLInputElement>("#connection-from")!.value;
   const to = toolbar.querySelector<HTMLInputElement>("#connection-to")!.value;
-  const kind = connectionKind.value as "choice" | "jump";
+  const kind = connectionKind.value as ConnectionKind;
   if (!from || !to) { connectionError.textContent = "Create at least one node before connecting."; return; }
   const problem = validateChoiceText(kind, connectionLabel.value);
   if (problem) { connectionError.textContent = problem; connectionLabel.setAttribute("aria-invalid", "true"); connectionLabel.focus(); return; }
+  const conditionProblem = validateCondition(pendingMarkdown ?? source.value, from, connectionCondition.value);
+  if (conditionProblem) {
+    connectionError.textContent = conditionProblem;
+    connectionCondition.setAttribute("aria-invalid", "true");
+    connectionCondition.focus();
+    return;
+  }
   if (from === to && !(await confirmDialog({ title: `Connect ${from} to itself?`, text: "The new connection leads back into the same node.", confirmLabel: "Connect" }))) return;
-  try { createConnection(from, to, kind, kind === "choice" ? connectionLabel.value.trim() : ""); }
-  catch (error) { connectionError.textContent = error instanceof Error ? error.message : "Cannot connect nodes."; }
+  await connectByKind(from, to, kind, connectionLabel.value, connectionCondition.value, message => { connectionError.textContent = message; });
 });
 toolbar.querySelector<HTMLButtonElement>("#delete-graph-connection")!.addEventListener("click", deleteConnection);
 toolbar.querySelector<HTMLButtonElement>("#delete-graph-selection")!.addEventListener("click", deleteGraphSelection);
@@ -1618,6 +1720,10 @@ toolbar.querySelector<HTMLInputElement>("#rotate-edge-labels")!.addEventListener
 
 const playtest = mountPlaytest({
   panel: playtestPanel, trigger: playtestTrigger, getSource: () => pendingMarkdown ?? source.value,
+  onOpenChange(open) {
+    if (open) guide.suspend();
+    else if (!search.isOpen) guide.resume();
+  },
   async prepare(markdown: string) {
     if (hasUnappliedNodeEdits()) return { diagnostics: [{ severity: "error", message: "Apply or cancel your node edits before starting the playtest." }] };
     if (search.isOpen) search.close();
@@ -1655,7 +1761,34 @@ const playtest = mountPlaytest({
   },
 });
 
+const guideTrigger = element<HTMLButtonElement>("syntax-guide-trigger");
+const guide = mountSyntaxGuide({
+  panel: element("syntax-guide"), trigger: guideTrigger, source, sheets: practice,
+  tutorialUrl: app.dataset.tutorialUrl, homeUrl: backLink?.href ?? "",
+  parsed: () => Boolean(editingGraph && graphSource === source.value && pendingMarkdown === null),
+  pending: () => pendingMarkdown,
+  onOpen() { if (search.isOpen) search.close(); accountMenu?.hidePopover(); },
+  loadSheet(text) {
+    positions.clear();
+    selectedNodeIds.clear();
+    selectedEdgeIds.clear();
+    graphRenderVersion++;
+    source.value = text;
+    source.dispatchEvent(new Event("input"));
+    // Closing Playtest resumes the guide and evaluates the newly selected lesson.
+    if (playtest.isOpen) playtest.close();
+    source.setSelectionRange(0, 0);
+    source.scrollTop = source.scrollLeft = 0;
+    if (text.trim()) void parse(false);
+    else {
+      emptyGraph("Parse the Markdown to see dialogue nodes, choices, and jumps.");
+      parseStatus.textContent = "Ready to parse";
+    }
+  },
+});
+element("diagnostics-reference").addEventListener("click", () => guide.open("reference"));
 emptyGraph("Parse the Markdown to see dialogue nodes, choices, and jumps.");
+if (practice) source.value = practice.text;
 void initializeEditor(store, {
   setEnabled: setEditorEnabled,
   restore: restoreSnapshot,
@@ -1669,4 +1802,10 @@ void initializeEditor(store, {
     }
   },
   parse: () => parse(),
+}).then(() => {
+  if (!practice) return;
+  updateLines();
+  updateSaveStatus();
+  guide.open("learn");
+  if (source.value.trim()) void parse(false);
 });
