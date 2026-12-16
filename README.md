@@ -1,38 +1,21 @@
-#Dialogue Scripting Tool
+# Dialogue Scripting Tool
 
-Final Project
+Write branching game dialogue in Markdown or edit it as a node graph. Playtest different paths in your browser, then export validated JSON for your game engine.
 
-Team 6
+[Open the editor on AWS](https://dialogue-scripting-tool.rg0re63n82xy0.us-east-2.cs.amazonlightsail.com/) to log in or create an account.
 
-Shutong Ji
-Swarna Sweth
-Aryan Navin
-Leyan Huang
-Jay Stadelman
-
-Software Engineering I
-CS-GY 6063 - I2
-Fall 2026
-
-Instructor: Raz Saremi
-Date: 2026.12.15
-
-
+| Final Project | Group 6 |
+| --- | --- |
+| **Members** | Shutong Ji, Swarna Sweth, Aryan Navin, Leyan Huang, Jay Stadelman |
+| **Course** | CS-GY 6063 Software Engineering I, Section I2, Fall 2026 |
+| **Instructor** | Raz Saremi |
+| **Date** | December 15, 2026 |
 
 AI - Disclosure:
 AI was used in the process of making this document.
 ChatGPT 6.2 Astra -- Research into forcing only one speaker per node
 Claude Opus 5.5
 used to find the number of user stories by priority, cross-check across the backlog and build a summary table in Review Log tab
-
-
-
-
-# Dialogue Scripting Tool
-
-A browser editor for writing dialogue as Markdown and arranging it as a node graph.
-
-[Open the editor on AWS](https://dialogue-scripting-tool.rg0re63n82xy0.us-east-2.cs.amazonlightsail.com/) and sign in or create an account.
 
 ## Quick start
 
