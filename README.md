@@ -1,3 +1,33 @@
+#Dialogue Scripting Tool
+
+Final Project
+
+Team 6
+
+Shutong Ji
+Swarna Sweth
+Aryan Navin
+Leyan Huang
+Jay Stadelman
+
+Software Engineering I
+CS-GY 6063 - I2
+Fall 2026
+
+Instructor: Raz Saremi
+Date: 2026.12.15
+
+
+
+AI - Disclosure:
+AI was used in the process of making this document.
+ChatGPT 6.2 Astra -- Research into forcing only one speaker per node
+Claude Opus 5.5
+used to find the number of user stories by priority, cross-check across the backlog and build a summary table in Review Log tab
+
+
+
+
 # Dialogue Scripting Tool
 
 A browser editor for writing dialogue as Markdown and arranging it as a node graph.
