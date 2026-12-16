@@ -30,8 +30,8 @@ export function LoopEdge(props: EdgeProps<Edge<LoopData, "loop">>) {
   const { path, points } = data?.vertical
     ? verticalLoopPath(boxes, sourceX, sourceY, targetX, targetY, lane)
     : loopPath(sourceX, sourceY, targetX, targetY, loopClearance(boxes, targetX, sourceX, lane), lane);
-  const steps = useContext(EdgeLabelContext);
-  const point = alongRun(points, steps.get(id) ?? 0.5);
+  const placement = useContext(EdgeLabelContext).get(id);
+  const point = alongRun(points, placement?.step ?? 0.5);
   const beside = Boolean(data?.vertical && !data?.rotateLabels);
   const transform = beside
     ? `translate(0, -50%) translate(${point.x + BESIDE_GAP}px, ${point.y}px)`
